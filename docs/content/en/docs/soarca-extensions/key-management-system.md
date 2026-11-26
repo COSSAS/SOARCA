@@ -10,6 +10,7 @@ date: 2023-01-05
 
 This page details the key management system that is built into SOARCA. 
 It currently works only in conjunction with the [SSH capability](./native-capabilities/#SSH).
+OAuth2 client credentials for the HTTP capabilities are configured separately, see [OAuth2 clients](../oauth2-clients/).
 
 ## Activation
 

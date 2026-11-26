@@ -84,3 +84,12 @@ More information on the key management system can be found [here](/docs/soarca-e
 | ENABLE_SSH_KMS         | `false`                                    | Enable the key management system for SSH|
 | SSH_KMS_DIR            | `deployments/docker/testing/ssh-kms-test/ssh-keystore/`| Set the folder where SSH keys for the key management system are stored|
 
+#### OAuth2 clients
+{{% alert title="Note" color="primary" %}}
+More information on OAuth2 clients can be found [here](/docs/soarca-extensions/oauth2-clients/).
+{{% /alert %}}
+
+| Variable | Content | Description |
+|---|---|---|
+| OAUTH2_CLIENTS_FILE | `/etc/soarca/oauth2-clients.json` | JSON file with the OAuth2 clients that playbooks can use for HTTP API and OpenC2 calls. Empty means none. |
+
