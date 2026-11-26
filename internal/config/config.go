@@ -24,6 +24,7 @@ type Static struct {
 	TheHive  TheHive
 	Auth     Auth
 	SshKms   SshKms
+	Oauth2   Oauth2
 
 	// MAX_EXECUTIONS sizes the execution cache when it is created.
 	MaxExecutions int `env:"MAX_EXECUTIONS" envDefault:"10"`
@@ -163,6 +164,13 @@ func validateResourceUrl(resourceUrl string) error {
 type SshKms struct {
 	Enabled bool   `env:"ENABLE_SSH_KMS" envDefault:"false"`
 	Dir     string `env:"SSH_KMS_DIR"`
+}
+
+// Oauth2 configures the OAuth2 clients that playbooks refer to from "oauth2"
+// authentication information with kms set and a kms_key_identifier.
+type Oauth2 struct {
+	// JSON file with the clients. Empty means none are configured.
+	ClientsFile string `env:"OAUTH2_CLIENTS_FILE"`
 }
 
 // Dynamic is everything that may be changed while SOARCA runs. Secrets never
