@@ -26,6 +26,7 @@ import (
 	"soarca/pkg/extensions/soarca/assignment"
 	"soarca/pkg/keymanagement"
 	"soarca/pkg/keymanagement/loader"
+	"soarca/pkg/keymanagement/oauth"
 	"soarca/pkg/reporting/cases"
 	"soarca/pkg/reporting/reporter"
 	"soarca/pkg/utils/guid"
@@ -68,6 +69,8 @@ type Controller struct {
 	playbookRepo      playbookrepository.IPlaybookRepository
 	keyManagementRepo keymanagementrepository.IKeyManagementRepository
 	keyManagement     *keymanagement.KeyManagement
+	// Shared by every execution, so tokens are reused until they expire.
+	oauth2Tokens httpUtil.ITokenSource
 }
 
 var mainController = Controller{}
@@ -86,6 +89,7 @@ func (controller *Controller) NewDecomposer() decomposer.IDecomposer {
 
 	httpUtil := new(httpUtil.HttpRequest)
 	httpUtil.SkipCertificateValidation(skip)
+	httpUtil.SetTokenSource(controller.oauth2Tokens)
 	http := http.New(httpUtil)
 	capabilities[http.GetType()] = http
 
@@ -196,6 +200,22 @@ func (controller *Controller) setupKeyManagement() error {
 	return nil
 }
 
+// setupOauth2Clients loads the OAuth2 clients that playbooks can name. A file
+// that can't be loaded stops SOARCA from starting, rather than failing
+// playbooks later.
+func (controller *Controller) setupOauth2Clients() error {
+	path := controller.configuration.Static.Oauth2.ClientsFile
+	if path == "" {
+		return nil
+	}
+	tokens, err := oauth.LoadFile(path)
+	if err != nil {
+		return err
+	}
+	controller.oauth2Tokens = tokens
+	return nil
+}
+
 func (controller *Controller) GetDatabaseInstance() playbookrepository.IPlaybookRepository {
 	return controller.playbookRepo
 }
@@ -292,6 +312,12 @@ func initializeCore(app *gin.Engine, configuration *config.Config) error {
 	err = mainController.setupKeyManagement()
 	if err != nil {
 		log.Error("Failed to setup key management:", err)
+		return err
+	}
+
+	err = mainController.setupOauth2Clients()
+	if err != nil {
+		log.Error("Failed to load OAuth2 clients: ", err)
 		return err
 	}
 
