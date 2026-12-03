@@ -1,0 +1,9 @@
+[
+  {
+    "id": "duende-demo",
+    "token_url": "https://demo.duendesoftware.com/connect/token",
+    "client_id": "m2m.short",
+    "client_secret_env": "DUENDE_DEMO_SECRET",
+    "scopes": ["api"]
+  }
+]
