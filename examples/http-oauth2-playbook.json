@@ -1,0 +1,62 @@
+{
+    "type": "playbook",
+    "spec_version": "cacao-2.0",
+    "id": "playbook--8f1e2d3c-4b5a-4c6d-9e7f-0a1b2c3d4e5f",
+    "name": "OAuth2 client test against the Duende demo",
+    "created_by": "identity--96abab60-238a-44ff-8962-5806aa60cbce",
+    "created": "2026-12-01T00:00:00.000Z",
+    "modified": "2026-12-01T00:00:00.000Z",
+    "agent_definitions": {
+        "soarca--00020001-1000-1000-a000-000100010001": {
+            "type": "soarca",
+            "name": "soarca-http-api"
+        }
+    },
+    "authentication_info_definitions": {
+        "oauth2--9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d": {
+            "type": "oauth2",
+            "name": "Duende demo m2m client",
+            "oauth_header": "Bearer",
+            "token": "",
+            "kms": true,
+            "kms_key_identifier": "duende-demo"
+        }
+    },
+    "target_definitions": {
+        "http-api--1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e": {
+            "type": "http-api",
+            "name": "Duende demo API",
+            "address": {
+                "url": [
+                    "https://demo.duendesoftware.com"
+                ]
+            },
+            "authentication_info": "oauth2--9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
+        }
+    },
+    "workflow_start": "start--2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+    "workflow": {
+        "start--2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f": {
+            "type": "start",
+            "on_completion": "action--3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a"
+        },
+        "action--3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a": {
+            "type": "action",
+            "name": "Call the test API",
+            "commands": [
+                {
+                    "type": "http-api",
+                    "command": "GET /api/test HTTP/1.1"
+                }
+            ],
+            "targets": [
+                "http-api--1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"
+            ],
+            "agent": "soarca--00020001-1000-1000-a000-000100010001",
+            "on_completion": "end--4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b"
+        },
+        "end--4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b": {
+            "type": "end"
+        }
+    }
+}

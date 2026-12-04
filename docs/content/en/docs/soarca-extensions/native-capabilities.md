@@ -13,13 +13,13 @@ This page contains a list of capabilities that are natively implemented in SOARC
 
 ## OpenC2 capability
 
-The OpenC2 HTTP capability uses the http(s) transport layer as specified in [OpenC2 HTTPS](https://docs.oasis-open.org/openc2/open-impl-https/v1.0/open-impl-https-v1.0.html). It allows executing actions on an OpenC2-compatible security actuator.
+The OpenC2 HTTP capability uses the http(s) transport layer as specified in [OpenC2 HTTPS](https://docs.oasis-open.org/openc2/open-impl-https/v1.0/open-impl-https-v1.0.html). It allows executing actions on an OpenC2-compatible security actuator. For actuators that need an OAuth2 access token, see [OAuth2 clients](../oauth2-clients/).
 
 CACAO documentation: [OpenC2 HTTP Command](https://docs.oasis-open.org/cacao/security-playbooks/v2.0/cs01/security-playbooks-v2.0-cs01.html#_Toc152256498)
 
 ## HTTP API capability
 
-The HTTP capability allows sending arbitrary HTTP requests to other servers.
+The HTTP capability allows sending arbitrary HTTP requests to other servers. It supports `http-basic` and `oauth2` authentication information. For APIs that need short-lived OAuth2 access tokens, see [OAuth2 clients](../oauth2-clients/).
 
 CACAO documentation: [HTTP API Command](https://docs.oasis-open.org/cacao/security-playbooks/v2.0/cs01/security-playbooks-v2.0-cs01.html#_Toc152256495)
 

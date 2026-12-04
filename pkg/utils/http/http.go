@@ -40,8 +40,19 @@ type IHttpRequest interface {
 	Request(httpOptions HttpOptions) ([]byte, error)
 }
 
+// ITokenSource provides access tokens for "oauth2" authentication
+// information that sets kms and names a client in kms_key_identifier.
+type ITokenSource interface {
+	// Token returns a current access token for the client.
+	Token(client string) (string, error)
+	// Invalidate forgets the client's cached token, so the next call to
+	// Token requests a new one.
+	Invalidate(client string)
+}
+
 type HttpRequest struct {
 	skipCertificateValidation bool
+	tokens                    ITokenSource
 }
 
 // https://gist.githubusercontent.com/ahmetozer/ffa4cd0b319aff32ea9ed0068c8b81cf/raw/fc8742e6e087451e954bf0da214794a620356a4d/IPv4-IPv6-domain-regex.go
@@ -55,8 +66,33 @@ func (httpRequest *HttpRequest) SkipCertificateValidation(skip bool) {
 	httpRequest.skipCertificateValidation = skip
 }
 
+// SetTokenSource sets where tokens for "oauth2" authentication information
+// with kms come from. Without one, such authentication information fails.
+func (httpRequest *HttpRequest) SetTokenSource(tokens ITokenSource) {
+	httpRequest.tokens = tokens
+}
+
+// Request sends the request. When the target rejects a token from the token
+// source with 401, the token is invalidated and the request sent once more
+// with a new one.
 func (httpRequest *HttpRequest) Request(httpOptions HttpOptions) ([]byte, error) {
-	request, err := httpOptions.setupRequest()
+	data, err := httpRequest.send(httpOptions)
+	if isUnauthorized(err) && httpRequest.usesTokenSource(httpOptions) {
+		client := httpOptions.Auth.KmsKeyIdentifier
+		log.Info("token for oauth2 client ", client, " was rejected, requesting a new one")
+		httpRequest.tokens.Invalidate(client)
+		data, err = httpRequest.send(httpOptions)
+	}
+	return data, err
+}
+
+func (httpRequest *HttpRequest) usesTokenSource(httpOptions HttpOptions) bool {
+	auth := httpOptions.Auth
+	return httpRequest.tokens != nil && auth != nil && auth.Type == cacao.AuthInfoOAuth2Type && auth.Kms
+}
+
+func (httpRequest *HttpRequest) send(httpOptions HttpOptions) ([]byte, error) {
+	request, err := httpOptions.setupRequest(httpRequest.tokens)
 	if err != nil {
 		return []byte{}, err
 	}
@@ -66,7 +102,8 @@ func (httpRequest *HttpRequest) Request(httpOptions HttpOptions) ([]byte, error)
 	}
 
 	client := &http.Client{Transport: transport}
-	log.Trace(request)
+	// Not the request itself: its headers can hold credentials.
+	log.Trace(request.Method, " ", request.URL.Redacted())
 	response, err := client.Do(request)
 	if err != nil {
 		log.Error(err)
@@ -79,7 +116,7 @@ func (httpRequest *HttpRequest) Request(httpOptions HttpOptions) ([]byte, error)
 	return data, err
 }
 
-func (httpOptions *HttpOptions) setupRequest() (*http.Request, error) {
+func (httpOptions *HttpOptions) setupRequest(tokens ITokenSource) (*http.Request, error) {
 	parsedUrl, err := httpOptions.ExtractUrl()
 	if err != nil {
 		log.Error(err)
@@ -113,7 +150,7 @@ func (httpOptions *HttpOptions) setupRequest() (*http.Request, error) {
 	}
 
 	httpOptions.addHeaderTo(request)
-	err = httpOptions.addAuthTo(request)
+	err = httpOptions.addAuthTo(request, tokens)
 	if err != nil {
 		log.Error(err)
 		return nil, err
@@ -132,9 +169,24 @@ func (httpRequest *HttpOptions) handleResponse(response *http.Response) ([]byte,
 	log.Trace(fmt.Sprint(sc))
 	log.Trace(string(responseBytes))
 	if sc < 200 || sc > 299 {
-		return []byte{}, errors.New(string(responseBytes))
+		return []byte{}, &statusError{statusCode: sc, body: string(responseBytes)}
 	}
 	return responseBytes, nil
+}
+
+// statusError is a response outside 2xx. Its message is the response body.
+type statusError struct {
+	statusCode int
+	body       string
+}
+
+func (err *statusError) Error() string {
+	return err.body
+}
+
+func isUnauthorized(err error) bool {
+	var status *statusError
+	return errors.As(err, &status) && status.statusCode == http.StatusUnauthorized
 }
 
 func verifyAuthInfoMatchesAgentTarget(
@@ -159,7 +211,7 @@ func (httpOptions *HttpOptions) addHeaderTo(request *http.Request) {
 	}
 }
 
-func (httpOptions *HttpOptions) addAuthTo(request *http.Request) error {
+func (httpOptions *HttpOptions) addAuthTo(request *http.Request, tokens ITokenSource) error {
 	if httpOptions.Auth == nil {
 		return nil
 	}
@@ -177,8 +229,11 @@ func (httpOptions *HttpOptions) addAuthTo(request *http.Request) error {
 	case cacao.AuthInfoHTTPBasicType:
 		request.SetBasicAuth(httpOptions.Auth.UserId, httpOptions.Auth.Password)
 	case cacao.AuthInfoOAuth2Type:
-		bearer := fmt.Sprintf("Bearer %s", httpOptions.Auth.Token)
-		request.Header.Add("Authorization", bearer)
+		token, err := httpOptions.oauth2Token(tokens)
+		if err != nil {
+			return err
+		}
+		request.Header.Set("Authorization", "Bearer "+token)
 	case "":
 		// It means that AuthN information is not set
 		return nil
@@ -186,6 +241,25 @@ func (httpOptions *HttpOptions) addAuthTo(request *http.Request) error {
 		return errors.New("unsupported authentication type: " + authInfoType)
 	}
 	return nil
+}
+
+// oauth2Token returns the static token, or with kms set, a token for the
+// client in kms_key_identifier from tokens.
+func (httpOptions *HttpOptions) oauth2Token(tokens ITokenSource) (string, error) {
+	auth := httpOptions.Auth
+	if !auth.Kms {
+		if strings.TrimSpace(auth.Token) == "" {
+			return "", errors.New("oauth2 authentication information has no token")
+		}
+		return auth.Token, nil
+	}
+	if auth.KmsKeyIdentifier == "" {
+		return "", errors.New("oauth2 authentication information sets kms but no kms_key_identifier")
+	}
+	if tokens == nil {
+		return "", fmt.Errorf("oauth2 client %q is not configured: no OAuth2 clients are loaded (OAUTH2_CLIENTS_FILE)", auth.KmsKeyIdentifier)
+	}
+	return tokens.Token(auth.KmsKeyIdentifier)
 }
 
 func (httpOptions *HttpOptions) ExtractUrl() (string, error) {
