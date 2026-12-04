@@ -74,7 +74,7 @@ func TestEmptyStaticTokenIsNotSent(t *testing.T) {
 
 func TestKmsTokenComesFromTheTokenSource(t *testing.T) {
 	server, _ := apiServer(t, "fresh")
-	tokens := &mock_token_source.MockTokenSource{}
+	tokens := &mock_token_source.Mock_TokenSource{}
 	tokens.On("Token", "ticketing").Return("fresh", nil)
 	request := &HttpRequest{}
 	request.SetTokenSource(tokens)
@@ -88,7 +88,7 @@ func TestKmsTokenComesFromTheTokenSource(t *testing.T) {
 
 func TestRejectedKmsTokenIsReplacedOnce(t *testing.T) {
 	server, requests := apiServer(t, "new")
-	tokens := &mock_token_source.MockTokenSource{}
+	tokens := &mock_token_source.Mock_TokenSource{}
 	tokens.On("Token", "ticketing").Return("revoked", nil).Once()
 	tokens.On("Token", "ticketing").Return("new", nil).Once()
 	tokens.On("Invalidate", "ticketing").Once()
@@ -105,7 +105,7 @@ func TestRejectedKmsTokenIsReplacedOnce(t *testing.T) {
 
 func TestSecondRejectionIsReturned(t *testing.T) {
 	server, requests := apiServer(t, "never")
-	tokens := &mock_token_source.MockTokenSource{}
+	tokens := &mock_token_source.Mock_TokenSource{}
 	tokens.On("Token", "ticketing").Return("rejected", nil)
 	tokens.On("Invalidate", "ticketing")
 	request := &HttpRequest{}
@@ -121,7 +121,7 @@ func TestSecondRejectionIsReturned(t *testing.T) {
 
 func TestRejectedStaticTokenIsNotRetried(t *testing.T) {
 	server, requests := apiServer(t, "other")
-	tokens := &mock_token_source.MockTokenSource{}
+	tokens := &mock_token_source.Mock_TokenSource{}
 	request := &HttpRequest{}
 	request.SetTokenSource(tokens)
 
@@ -134,7 +134,7 @@ func TestRejectedStaticTokenIsNotRetried(t *testing.T) {
 
 func TestFailingTokenSourceSkipsTheRequest(t *testing.T) {
 	server, requests := apiServer(t, "fresh")
-	tokens := &mock_token_source.MockTokenSource{}
+	tokens := &mock_token_source.Mock_TokenSource{}
 	tokens.On("Token", "ticketing").Return("", errors.New("token endpoint down"))
 	request := &HttpRequest{}
 	request.SetTokenSource(tokens)
@@ -151,7 +151,7 @@ func TestKmsWithoutTokenSourceOrClient(t *testing.T) {
 	_, err := (&HttpRequest{}).Request(oauth2Options(server.URL, fromKms, nil))
 	assert.NotEqual(t, err, nil)
 
-	tokens := &mock_token_source.MockTokenSource{}
+	tokens := &mock_token_source.Mock_TokenSource{}
 	request := &HttpRequest{}
 	request.SetTokenSource(tokens)
 	_, err = request.Request(oauth2Options(server.URL, cacao.AuthenticationInformation{Kms: true}, nil))
