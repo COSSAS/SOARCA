@@ -283,8 +283,8 @@ func BenchmarkIsValidCacaoJson(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	b.ResetTimer()
-	for index := 0; index < b.N; index++ {
+
+	for b.Loop() {
 		if err := IsValidCacaoJson(body); err != nil {
 			b.Fatal(err)
 		}
@@ -293,7 +293,7 @@ func BenchmarkIsValidCacaoJson(b *testing.B) {
 
 func BenchmarkValidateAuthenticationInfo(b *testing.B) {
 	body := []byte(`{"type":"http-basic","user_id":"admin","password":"secret"}`)
-	for index := 0; index < b.N; index++ {
+	for b.Loop() {
 		if violations := ValidateAuthenticationInfo(body); violations != nil {
 			b.Fatal(violations)
 		}
