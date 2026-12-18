@@ -8,11 +8,10 @@ import (
 	"reflect"
 	"soarca/internal/logger"
 	"soarca/pkg/models/cacao"
-	"soarca/pkg/utils"
 	"strings"
+	"sync"
 
 	"github.com/go-playground/validator/v10"
-	_ "github.com/santhosh-tekuri/jsonschema/v5/httploader"
 	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -27,6 +26,68 @@ const (
 
 //go:embed schemas/*
 var schemas embed.FS
+
+// localSchemas holds one compiler loaded with every embedded schema file and
+// the schemas compiled from it so far. The files are read once, on first use;
+// each schema is compiled once and then reused.
+var localSchemas = &schemaCache{}
+
+type schemaCache struct {
+	loadOnce  sync.Once
+	loadError error
+
+	// mutex guards compiler and compiled. A jsonschema.Compiler is not safe
+	// for concurrent use; a compiled *jsonschema.Schema is, so Validate runs
+	// outside the lock.
+	mutex    sync.Mutex
+	compiler *jsonschema.Compiler
+	compiled map[string]*jsonschema.Schema
+}
+
+// load registers every embedded file with the compiler under its path.
+// Resources are addressed by path, never by $id: all files in a folder share
+// the same $id ("authentication-info", "agent-target").
+func (cache *schemaCache) load() {
+	cache.compiler = jsonschema.NewCompiler()
+	cache.compiled = make(map[string]*jsonschema.Schema)
+	cache.loadError = fs.WalkDir(schemas, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		content, err := fs.ReadFile(schemas, path)
+		if err != nil {
+			return err
+		}
+		document, err := jsonschema.UnmarshalJSON(strings.NewReader(string(content)))
+		if err != nil {
+			return err
+		}
+		return cache.compiler.AddResource(path, document)
+	})
+}
+
+// get returns the compiled schema at path, compiling it on first request.
+func (cache *schemaCache) get(path string) (*jsonschema.Schema, error) {
+	cache.loadOnce.Do(cache.load)
+	if cache.loadError != nil {
+		return nil, cache.loadError
+	}
+
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	if schema, found := cache.compiled[path]; found {
+		return schema, nil
+	}
+	schema, err := cache.compiler.Compile(path)
+	if err != nil {
+		return nil, err
+	}
+	cache.compiled[path] = schema
+	return schema, nil
+}
 
 //var oasis_cacao_schemas string = "https://raw.githubusercontent.com/oasis-open/cacao-json-schemas/main/schemas/playbook.json"
 //var cyentific_cacao_schemas string = "https://raw.githubusercontent.com/cyentific-rni/cacao-json-schemas/cacao-v2.0-csd03/schemas/playbook.json"
@@ -55,49 +116,12 @@ func UnmarshalJson[BodyType any](b *[]byte) (any, error) {
 }
 
 func validateWithLocalSchema(playbookToValidate map[string]interface{}) error {
-
-	compiler := jsonschema.NewCompiler()
-
-	err := fs.WalkDir(schemas, ".", func(path string, d fs.DirEntry, err error) error {
-		isFile := d.Type().IsRegular()
-
-		if isFile {
-			content, _ := fs.ReadFile(schemas, path)
-			data, err := jsonschema.UnmarshalJSON(strings.NewReader(string(content)))
-			if err != nil {
-				return err
-			}
-			if err := compiler.AddResource(path, data); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	schema, err := localSchemas.get(oca_cacao_schemas)
 	if err != nil {
 		log.Error(err)
 		return err
 	}
-
-	sch, err := compiler.Compile(oca_cacao_schemas)
-	if err != nil {
-		return err
-	}
-
-	err = sch.Validate(playbookToValidate)
-	return err
-}
-
-func validateWithRemoteSchema(data map[string]interface{}, url string) error {
-	compiler := jsonschema.NewCompiler()
-
-	sch, err := compiler.Compile(url)
-	if err != nil {
-		return err
-	}
-	if err := sch.Validate(data); err != nil {
-		return err
-	}
-	return nil
+	return schema.Validate(playbookToValidate)
 }
 
 func IsValidCacaoJson(data []byte) error {
@@ -113,8 +137,7 @@ func IsValidCacaoJson(data []byte) error {
 	case cacao.CACAO_VERSION_1:
 		return errors.New("you submitted a cacao v1 playbook. at the moment, soarca only supports cacao v2 playbooks")
 	case cacao.CACAO_VERSION_2:
-		schemaUrl := utils.GetEnv("VALIDATION_SCHEMA_URL", "")
-		if schemaUrl != "" {
+		if schemaUrl := RemoteSchemaUrl(); schemaUrl != "" {
 			return validateWithRemoteSchema(rawJson, schemaUrl)
 		} else {
 			return validateWithLocalSchema(rawJson)
