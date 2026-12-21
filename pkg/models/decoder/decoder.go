@@ -17,26 +17,37 @@ func init() {
 	log = logger.Logger(component, logger.Info, "", logger.Json)
 }
 
-func DecodeValidate(data []byte) *cacao.Playbook {
-
+// ValidatePlaybook decodes a playbook and runs every check SOARCA has on it. It
+// returns a *cacao.ValidationError when the playbook is not valid. Any other
+// error means the checks could not run: data is not JSON
+// (validator.ErrInvalidJson) or the schema could not be loaded.
+func ValidatePlaybook(data []byte) (*cacao.Playbook, error) {
 	if err := validator.IsValidCacaoJson(data); err != nil {
+		return nil, err
+	}
+
+	playbook := cacao.NewPlaybook()
+	if err := json.Unmarshal(data, playbook); err != nil {
+		return nil, cacao.NewValidationError([]cacao.Violation{{Message: err.Error()}})
+	}
+	SetPlaybookKeysAsId(playbook)
+	if playbook.WorkflowException == "" {
+		log.Warn("workflow exception not implemented")
+	}
+
+	if err := playbook.Validate(); err != nil {
+		return nil, err
+	}
+	return playbook, nil
+}
+
+// DecodeValidate is ValidatePlaybook for callers that only need the playbook. It
+// logs why a playbook is refused and returns nil.
+func DecodeValidate(data []byte) *cacao.Playbook {
+	playbook, err := ValidatePlaybook(data)
+	if err != nil {
 		log.Error(err)
-		log.Trace("json validation failed")
-		return nil
 	}
-
-	playbook := decode(data)
-
-	if playbook == nil {
-		log.Error("playbook decoding failed")
-		return nil
-	}
-
-	if err := validator.IsSafeCacaoWorkflow(playbook); err != nil {
-		log.Error(err)
-		return nil
-	}
-
 	return playbook
 }
 
@@ -72,17 +83,4 @@ func SetPlaybookKeysAsId(playbook *cacao.Playbook) {
 			step.StepVariables.InsertOrReplace(variable)
 		}
 	}
-}
-
-func decode(data []byte) *cacao.Playbook {
-	playbook := cacao.NewPlaybook()
-
-	if err := json.Unmarshal(data, playbook); err != nil {
-		log.Error(err)
-		return nil
-	}
-
-	SetPlaybookKeysAsId(playbook)
-
-	return playbook
 }

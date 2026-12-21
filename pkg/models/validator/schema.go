@@ -218,26 +218,41 @@ func validateWithLocalSchema(playbookToValidate map[string]interface{}) error {
 	return schema.Validate(playbookToValidate)
 }
 
+// ErrInvalidJson is returned for input that is not JSON at all.
+var ErrInvalidJson = errors.New("invalid JSON")
+
+// IsValidCacaoJson checks a playbook against the CACAO JSON schema. It returns a
+// *cacao.ValidationError when the playbook does not match, ErrInvalidJson when data is
+// not JSON, or the reason why the schema could not be loaded.
 func IsValidCacaoJson(data []byte) error {
-
-	var rawJson map[string]interface{}
-	if err := json.Unmarshal([]byte(data), &rawJson); err != nil {
-		return err
+	var instance any
+	if err := json.Unmarshal(data, &instance); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidJson, err)
+	}
+	rawJson, isObject := instance.(map[string]any)
+	if !isObject {
+		return cacao.NewValidationError([]Violation{{Message: fmt.Sprintf("got %s, want object", jsonTypeName(instance))}})
 	}
 
-	version := rawJson["spec_version"]
-
-	switch version {
+	switch rawJson["spec_version"] {
 	case cacao.CACAO_VERSION_1:
-		return errors.New("you submitted a cacao v1 playbook. at the moment, soarca only supports cacao v2 playbooks")
+		return cacao.NewValidationError([]Violation{{
+			Path:    "/spec_version",
+			Message: "you submitted a cacao v1 playbook. at the moment, soarca only supports cacao v2 playbooks",
+		}})
 	case cacao.CACAO_VERSION_2:
-		if schemaUrl := RemoteSchemaUrl(); schemaUrl != "" {
-			return validateWithRemoteSchema(rawJson, schemaUrl)
-		} else {
-			return validateWithLocalSchema(rawJson)
-		}
 	default:
-		return errors.New("unsupported cacao version")
+		return cacao.NewValidationError([]Violation{{Path: "/spec_version", Message: "unsupported cacao version"}})
 	}
 
+	var err error
+	if schemaUrl := RemoteSchemaUrl(); schemaUrl != "" {
+		err = validateWithRemoteSchema(rawJson, schemaUrl)
+	} else {
+		err = validateWithLocalSchema(rawJson)
+	}
+	if _, isViolation := err.(*jsonschema.ValidationError); isViolation {
+		return cacao.NewValidationError(flattenValidationError(err))
+	}
+	return err
 }
