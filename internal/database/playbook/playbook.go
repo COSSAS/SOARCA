@@ -2,21 +2,34 @@ package playbookrepository
 
 import (
 	"errors"
+	"reflect"
+	"strings"
 
 	database "soarca/internal/database"
 	"soarca/internal/database/projections"
-	validator "soarca/internal/validators"
+	"soarca/internal/logger"
 	"soarca/pkg/models/api"
 	"soarca/pkg/models/cacao"
 	"soarca/pkg/models/decoder"
 )
 
+type Empty struct{}
+
+var component = reflect.TypeOf(Empty{}).PkgPath()
+var log *logger.Log
+
+func init() {
+	log = logger.Logger(component, logger.Info, "", logger.Json)
+}
+
+// IPlaybookRepository only stores playbooks. Callers validate a playbook with
+// decoder.ValidatePlaybook before they store it.
 type IPlaybookRepository interface {
 	GetPlaybooks() ([]cacao.Playbook, error)
 	GetPlaybookMetas() ([]api.PlaybookMeta, error)
-	Create(jsonData *[]byte) (cacao.Playbook, error)
+	Create(playbook cacao.Playbook) (cacao.Playbook, error)
 	Read(id string) (cacao.Playbook, error)
-	Update(id string, jsonData *[]byte) (cacao.Playbook, error)
+	Update(id string, playbook cacao.Playbook) (cacao.Playbook, error)
 	Delete(id string) error
 }
 
@@ -26,7 +39,9 @@ type PlaybookRepository struct {
 }
 
 func SetupPlaybookRepository(db database.Database, options database.FindOptions) *PlaybookRepository {
-	return &PlaybookRepository{db: db, options: options}
+	repo := &PlaybookRepository{db: db, options: options}
+	repo.LogInvalidPlaybooks()
+	return repo
 }
 
 func (playbookRepo *PlaybookRepository) GetPlaybookMetas() ([]api.PlaybookMeta, error) {
@@ -73,20 +88,8 @@ func (playbookRepo *PlaybookRepository) GetPlaybooks() ([]cacao.Playbook, error)
 	return returnListPlaybooks, nil
 }
 
-func (playbookRepo *PlaybookRepository) Create(jsonData *[]byte) (cacao.Playbook, error) {
-	// validate the input object to required type and unmarshal
-	client_data, err := validator.UnmarshalJson[cacao.Playbook](jsonData)
-	if err != nil {
-		return cacao.Playbook{}, err
-	}
-	playbook, ok := client_data.(cacao.Playbook)
-	if !ok {
-		// handle incorrect casting
-		return cacao.Playbook{}, errors.New("failed to cast playbook object")
-	}
-	decode(&playbook)
-
-	return playbook, playbookRepo.db.Create(client_data)
+func (playbookRepo *PlaybookRepository) Create(playbook cacao.Playbook) (cacao.Playbook, error) {
+	return playbook, playbookRepo.db.Create(playbook)
 }
 
 func (playbookRepo *PlaybookRepository) Read(id string) (cacao.Playbook, error) {
@@ -106,24 +109,32 @@ func (playbookRepo *PlaybookRepository) Read(id string) (cacao.Playbook, error) 
 	return cacaoPlaybook, nil
 }
 
-func (playbookRepo *PlaybookRepository) Update(id string, jsonData *[]byte) (cacao.Playbook, error) {
-	// validate the input object to required type and unmarshal
-	client_data, err := validator.UnmarshalJson[cacao.Playbook](jsonData)
-	if err != nil {
-		return cacao.Playbook{}, err
-	}
-	cacaoPlaybook, ok := client_data.(cacao.Playbook)
-	if !ok {
-		err = errors.New("could not cast lookup object to cacao.Playbook type")
-		return cacao.Playbook{}, err
-	}
-	decode(&cacaoPlaybook)
-	return cacaoPlaybook, playbookRepo.db.Update(id, client_data)
+func (playbookRepo *PlaybookRepository) Update(id string, playbook cacao.Playbook) (cacao.Playbook, error) {
+	return playbook, playbookRepo.db.Update(id, playbook)
 }
 
 func (playbookRepo *PlaybookRepository) Delete(id string) error {
-	// validate the input object to required type and unmarshal
 	return playbookRepo.db.Delete(id)
+}
+
+func (playbookRepo *PlaybookRepository) LogInvalidPlaybooks() {
+	playbooks, err := playbookRepo.GetPlaybooks()
+	if err != nil {
+		log.Error("could not read the stored playbooks to validate them: ", err)
+		return
+	}
+	var invalid []string
+	for _, playbook := range playbooks {
+		if err := playbook.Validate(); err != nil {
+			invalid = append(invalid, playbook.ID)
+		}
+	}
+	if len(invalid) > 0 {
+		log.Warnf("%d stored playbooks are not valid and will not run: %s", len(invalid), strings.Join(invalid, ", "))
+	}
+	if len(playbooks) >= database.DefaultLimit {
+		log.Warnf("only the first %d stored playbooks were validated", database.DefaultLimit)
+	}
 }
 
 func decode(playbook *cacao.Playbook) {

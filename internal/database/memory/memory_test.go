@@ -1,11 +1,11 @@
 package memory
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"soarca/internal/database"
 	"soarca/pkg/models/cacao"
 	"soarca/pkg/models/decoder"
 	"sort"
@@ -33,9 +33,12 @@ func TestCreate(t *testing.T) {
 
 	var workflow = decoder.DecodeValidate(byteValue)
 	mem := New()
-	playbook, err := mem.Create(&byteValue)
+	playbook, err := mem.Create(*workflow)
 	assert.Equal(t, err, nil)
 	assert.Equal(t, playbook, workflow)
+
+	_, err = mem.Create(*workflow)
+	assert.Equal(t, err, database.ErrDuplicate)
 
 }
 
@@ -61,7 +64,7 @@ func TestRead(t *testing.T) {
 	assert.Equal(t, err, errors.New("playbook is not in repository"))
 	assert.Equal(t, empty, cacao.Playbook{})
 
-	playbook, err := mem.Create(&byteValue)
+	playbook, err := mem.Create(*workflow)
 	assert.Equal(t, err, nil)
 	result, err := mem.Read(playbook.ID)
 	assert.Equal(t, err, nil)
@@ -88,25 +91,15 @@ func TestUpdate(t *testing.T) {
 	var workflow = decoder.DecodeValidate(byteValue)
 
 	mem := New()
-	empty, err := mem.Update(workflow.ID, nil)
+	empty, err := mem.Update(workflow.ID, *workflow)
 	assert.Equal(t, err, errors.New("playbook is not in repository"))
 	assert.Equal(t, empty, cacao.Playbook{})
 
-	playbook, err := mem.Create(&byteValue)
+	playbook, err := mem.Create(*workflow)
 	assert.Equal(t, err, nil)
-
-	emptyBytes, err := json.Marshal(new([]byte))
-	assert.Equal(t, err, nil)
-
-	parsingFailed, err := mem.Update(playbook.ID, &emptyBytes)
-	assert.Equal(t, err, errors.New("failed to decode"))
-	assert.Equal(t, parsingFailed, cacao.Playbook{})
 
 	workflow.Description = "new"
-	jsonBytes, err := json.Marshal(workflow)
-	assert.Equal(t, err, nil)
-
-	result, err := mem.Update(playbook.ID, &jsonBytes)
+	result, err := mem.Update(playbook.ID, *workflow)
 	assert.Equal(t, err, nil)
 	assert.Equal(t, workflow, result)
 
@@ -133,7 +126,7 @@ func TestDelete(t *testing.T) {
 	err = mem.Delete(workflow.ID)
 	assert.Equal(t, err, nil)
 
-	playbook, err := mem.Create(&byteValue)
+	playbook, err := mem.Create(*workflow)
 	assert.Equal(t, err, nil)
 	assert.Equal(t, playbook, workflow)
 	readbackPlaybook, err := mem.Read(workflow.ID)
@@ -184,9 +177,7 @@ func TestGetAllPlaybooks(t *testing.T) {
 
 	for _, id := range list {
 		workflow.ID = id
-		jsonBytes, err := json.Marshal(workflow)
-		assert.Equal(t, err, nil)
-		_, err = mem.Create(&jsonBytes)
+		_, err = mem.Create(*workflow)
 		assert.Equal(t, err, nil)
 		// assert.Equal(t, playbook, workflow)
 	}
@@ -232,9 +223,7 @@ func TestGetAllPlaybookMetas(t *testing.T) {
 
 	for _, id := range list {
 		workflow.ID = id
-		jsonBytes, err := json.Marshal(workflow)
-		assert.Equal(t, err, nil)
-		_, err = mem.Create(&jsonBytes)
+		_, err = mem.Create(*workflow)
 		assert.Equal(t, err, nil)
 		// assert.Equal(t, playbook, workflow)
 	}

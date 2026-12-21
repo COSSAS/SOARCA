@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"time"
 
+	"soarca/internal/database"
 	"soarca/internal/database/projections"
 	cacao "soarca/pkg/models/cacao"
 
@@ -38,7 +39,7 @@ type mongoFindOptions struct {
 
 func DefaultLimitOpts() mongoFindOptions {
 	return mongoFindOptions{
-		findOptions: options.Find().SetSkip(0).SetLimit(100),
+		findOptions: options.Find().SetSkip(0).SetLimit(database.DefaultLimit),
 	}
 }
 
@@ -161,7 +162,7 @@ func (mongocollection *mongoCollection[T]) Create(data interface{}) error {
 
 	if isDuplicate(err) {
 		log.Debug("Detected duplication in collection: ", mongocollection.collectionname, context)
-		return errors.New("duplicate")
+		return database.ErrDuplicate
 	}
 
 	return err
