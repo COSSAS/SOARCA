@@ -176,6 +176,10 @@ func MergeVariablesInPlaybook(playbook *cacao.Playbook, body []byte) error {
 		return errors.New("cannot unmarshal provided variables")
 	}
 
+	if err := payloadVariables.Validate(); err != nil {
+		return err
+	}
+
 	// Check payload-injected variables are valid set for playbook variables
 	for name, variable := range payloadVariables {
 		// Must exist
