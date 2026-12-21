@@ -1,6 +1,11 @@
 definitions:
   api.Error:
     properties:
+      details:
+        description: What is wrong with the request, one entry per problem
+        items:
+          $ref: '#/definitions/api.ErrorDetail'
+        type: array
       downstream-call:
         example: '{"some" : "json"}'
         type: string
@@ -17,6 +22,19 @@ definitions:
     - message
     - original-call
     - status
+    type: object
+  api.ErrorDetail:
+    properties:
+      message:
+        example: step does not exist
+        type: string
+      path:
+        description: JSON pointer to the property that is wrong, empty for the whole
+          request
+        example: /workflow_start
+        type: string
+    required:
+    - message
     type: object
   api.Execution:
     properties:
@@ -157,6 +175,47 @@ definitions:
         type: string
       valid_until:
         type: string
+    type: object
+  api.PrincipalPermissions:
+    properties:
+      permissions:
+        description: |-
+          Permissions lists every permission the caller holds, with what
+          soarca:admin implies already expanded.
+        items:
+          type: string
+        type: array
+      provider:
+        description: Provider names the identity provider that accepted the credential.
+        type: string
+      subject:
+        description: |-
+          Subject identifies the caller across providers, e.g.
+          "entra:<tenant>:user:<id>".
+        type: string
+    type: object
+  api.ProtectedResourceMetadata:
+    properties:
+      authorization_servers:
+        description: |-
+          AuthorizationServers lists the issuer of every identity provider
+          SOARCA accepts tokens from. Empty when authentication is disabled.
+        items:
+          type: string
+        type: array
+      bearer_methods_supported:
+        items:
+          type: string
+        type: array
+      resource:
+        description: Resource is SOARCA's public URL.
+        type: string
+      resource_name:
+        type: string
+      scopes_supported:
+        items:
+          type: string
+        type: array
     type: object
   api.Status:
     properties:
@@ -737,8 +796,19 @@ definitions:
 info:
   contact: {}
   title: SOARCA API
-  version: 1.0.0
 paths:
+  /.well-known/oauth-protected-resource:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.ProtectedResourceMetadata'
+      summary: gets the OAuth protected resource metadata
+      tags:
+      - auth
   /keymanagement/:
     get:
       description: return all keys in the KMS
@@ -755,12 +825,28 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: gets all keys from the KMS
       tags:
       - keymanagement
-  /keymanagement/:keyname/:
+  /keymanagement/{keyname}:
     delete:
       description: revokes the key by moving it to .revoked and renaming it
+      parameters:
+      - description: keyname
+        in: path
+        name: keyname
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -772,12 +858,27 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: remove key from KMS
       tags:
       - keymanagement
     patch:
       description: update a key in the KMS; load key into cache and write to database
       parameters:
+      - description: keyname
+        in: path
+        name: keyname
+        required: true
+        type: string
       - description: key
         in: body
         name: data
@@ -795,12 +896,27 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: update key in KMS
       tags:
       - keymanagement
     put:
       description: adds a key to the KMS; load key into cache and write to database
       parameters:
+      - description: keyname
+        in: path
+        name: keyname
+        required: true
+        type: string
       - description: key
         in: body
         name: data
@@ -818,6 +934,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: add key to KMS
       tags:
       - keymanagement
@@ -841,6 +967,16 @@ paths:
             items:
               $ref: '#/definitions/api.InteractionCommandData'
             type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: get all pending manual commands that still needs values to be returned
       tags:
       - manual
@@ -871,6 +1007,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: get a specific manual command that still needs a value to be returned
       tags:
       - manual
@@ -907,6 +1053,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: updates the value of a variable according to the manual interaction
       tags:
       - manual
@@ -926,6 +1082,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: gets all the UUIDs for the stored playbooks
       tags:
       - playbook
@@ -943,14 +1109,36 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           schema:
             $ref: '#/definitions/cacao.Playbook'
         "400":
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/api.Error'
+        "422":
+          description: playbook is not valid, details lists why
+          schema:
+            $ref: '#/definitions/api.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: submit playbook via the api
       tags:
       - playbook
@@ -974,6 +1162,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: delete playbook by Id
       tags:
       - playbook
@@ -998,6 +1196,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: get CACAO playbook by its ID
       tags:
       - playbook
@@ -1028,6 +1236,24 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+        "422":
+          description: playbook is not valid, details lists why
+          schema:
+            $ref: '#/definitions/api.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: update playbook
       tags:
       - playbook
@@ -1047,9 +1273,37 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: gets all the meta information for the stored playbooks
       tags:
       - playbook
+  /principal/permissions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.PrincipalPermissions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
+      summary: gets the permissions of the caller
+      tags:
+      - auth
   /reporter:
     get:
       description: return all stored executions
@@ -1066,6 +1320,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: gets all the UUIDs for the executions that can be retireved
       tags:
       - reporter
@@ -1089,6 +1353,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: gets information about an ongoing playbook execution
       tags:
       - reporter
@@ -1106,6 +1380,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: gets the SOARCA status
       tags:
       - status
@@ -1145,6 +1429,24 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+        "422":
+          description: playbook is not valid, details lists why
+          schema:
+            $ref: '#/definitions/api.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: trigger a playbook by supplying a cacao playbook payload
       tags:
       - trigger
@@ -1176,7 +1478,28 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/api.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.Error'
+        "422":
+          description: playbook is not valid, details lists why
+          schema:
+            $ref: '#/definitions/api.Error'
+      security:
+      - BearerAuth: []
       summary: trigger a playbook by id that is stored in SOARCA
       tags:
       - trigger
+securityDefinitions:
+  BearerAuth:
+    description: '"Bearer " followed by an access token or API key. Not needed when
+      AUTH_ENABLED is false.'
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

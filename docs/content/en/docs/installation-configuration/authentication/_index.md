@@ -50,7 +50,7 @@ A request without a valid credential gets `401 Unauthorized`. A valid credential
 
 ```json
 {
-  "status": "403",
+  "status": 403,
   "message": "forbidden: requires playbook:execute",
   "original-call": "POST /trigger/playbook",
   "downstream-call": ""

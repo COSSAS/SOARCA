@@ -51,13 +51,37 @@ responses: 400/Bad request
 ```plantuml
 @startjson
 {
-    "status": "400",
+    "status": 400,
     "message": "What went wrong.",
     "original-call": "<optional> Request JSON data",
     "downstream-call" : "<optional> downstream call JSON"
 }
 @endjson
 ```
+
+#### Invalid playbook
+Every call that sends a playbook validates it first: the CACAO JSON schema, the workflow (missing steps, loops, invalid contact emails) and the timestamps (`created` and `modified` set, `valid_until` not before `valid_from`). A stored playbook goes through the workflow and timestamp checks again before it runs. The result is the same with and without MongoDB. A playbook that fails gives a 422 status with a `details` list. `path` is a JSON pointer to the property that failed. It is left out when the problem is the playbook as a whole.
+
+responses: 422/Unprocessable entity
+
+```plantuml
+@startjson
+{
+    "status": 422,
+    "message": "Playbook is not valid",
+    "original-call": "POST /playbook",
+    "downstream-call" : "",
+    "details": [
+        {
+            "path": "/workflow/action--2190f685-1857-44ac-ad0e-0ded6c6ef3ce/on_completion",
+            "message": "step end--6b23c237-ade8-4d00-9aa1-75999738d558 does not exist"
+        }
+    ]
+}
+@endjson
+```
+
+A 500 status means that the validation schema could not be loaded. `downstream-call` then holds the reason.
 
 #### Unauthorized
 When the caller does not have valid authentication 401/unauthorized will be returned.
@@ -233,7 +257,7 @@ Create a new playbook and store it in SOARCA. The format is
 ```
 
 ##### Error
-400/BAD REQUEST with payload: General error, 409/CONFLICT if the entry already exists
+400/BAD REQUEST with payload: General error, 409/CONFLICT if the entry already exists, 422/UNPROCESSABLE ENTITY if the [playbook is not valid](#invalid-playbook)
 
 
 #### GET `/playbook/{playbook-id}`
@@ -268,7 +292,7 @@ A playbook like [cacao playbook JSON](#cacao-playbook-json)
 200/OK with the edited playbook [cacao playbook JSON](#cacao-playbook-json)
 
 ##### Error
-400/BAD REQUEST for malformed request
+400/BAD REQUEST for malformed request or if the playbook id differs from the id in the path, 422/UNPROCESSABLE ENTITY if the [playbook is not valid](#invalid-playbook)
 
 When updated it will return 200/OK or General error in case of an error.
 
@@ -308,7 +332,7 @@ Will return 200/OK when finished with playbook playbook.
 ```
 
 ##### Error
-400/BAD REQUEST general error on error.
+400/BAD REQUEST general error on error, 422/UNPROCESSABLE ENTITY if the stored [playbook is not valid](#invalid-playbook)
 
 ---
 
@@ -331,7 +355,7 @@ Will return 200/OK when finished with the playbook.
 ```
 
 ##### Error
-400/BAD REQUEST general error on error.
+400/BAD REQUEST general error on error, 422/UNPROCESSABLE ENTITY if the [playbook is not valid](#invalid-playbook)
 
 ----
 
