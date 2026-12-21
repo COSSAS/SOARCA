@@ -1,14 +1,18 @@
 package playbook
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"reflect"
 	"soarca/internal/controller/database"
+	databaseErrors "soarca/internal/database"
 	"soarca/internal/logger"
-	"strconv"
+	"soarca/pkg/models/cacao"
+	"soarca/pkg/models/decoder"
 
 	playbookrepository "soarca/internal/database/playbook"
+	apiError "soarca/pkg/api/error"
 
 	"github.com/gin-gonic/gin"
 )
@@ -50,7 +54,7 @@ func (handler *playbookHandler) GetAllPlaybooks(g *gin.Context) {
 	returnListIDs, err := handler.playbookRepo.GetPlaybooks()
 	if err != nil {
 		log.Debug("Could not obtain any PlaybookMetas", err)
-		SendErrorResponse(g, http.StatusBadRequest, "Could not obtain any IDs", "GET /playbook/meta")
+		apiError.SendErrorResponse(g, http.StatusBadRequest, "Could not obtain any IDs", "GET /playbook/meta", "")
 		return
 	}
 
@@ -77,7 +81,7 @@ func (handler *playbookHandler) GetAllPlaybookMetas(g *gin.Context) {
 	returnListIDs, err := handler.playbookRepo.GetPlaybookMetas()
 	if err != nil {
 		log.Debug("Could not obtain any PlaybookMetas", err)
-		SendErrorResponse(g, http.StatusBadRequest, "Could not obtain any IDs", "GET /playbook/meta")
+		apiError.SendErrorResponse(g, http.StatusBadRequest, "Could not obtain any IDs", "GET /playbook/meta", "")
 		return
 	}
 
@@ -93,27 +97,29 @@ func (handler *playbookHandler) GetAllPlaybookMetas(g *gin.Context) {
 //	@Produce		json
 //	@Accept			json
 //	@Param			data	body		cacao.Playbook	true	"playbook"
-//	@Success		200		{object}	cacao.Playbook
+//	@Success		201		{object}	cacao.Playbook
 //	@failure		400		{object}	api.Error
 //	@failure		401	{object}	api.Error
 //	@failure		403	{object}	api.Error
+//	@failure		409	{object}	api.Error
+//	@failure		422	{object}	api.Error	"playbook is not valid, details lists why"
+//	@failure		500	{object}	api.Error
 //	@Security		BearerAuth
 //	@Router			/playbook/ [POST]
 func (handler *playbookHandler) SubmitPlaybook(g *gin.Context) {
-	jsonData, err := io.ReadAll(g.Request.Body)
-	if err != nil {
-		log.Trace("Submit playbook Endpoint has failed: ", err.Error())
-		SendErrorResponse(g, http.StatusBadRequest, "Failed to marshall json on server side", "POST /playbook")
+	submitted, ok := readPlaybook(g, "POST /playbook")
+	if !ok {
 		return
 	}
-	playbook, err := handler.playbookRepo.Create(&jsonData)
+	playbook, err := handler.playbookRepo.Create(*submitted)
+	if errors.Is(err, databaseErrors.ErrDuplicate) {
+		log.Debug("Submit playbook Endpoint has failed: ", err)
+		apiError.SendErrorResponse(g, http.StatusConflict, "Provided duplicate playbook, already in database", "POST /playbook", "")
+		return
+	}
 	if err != nil {
-		log.Debug("Submit playbook Endpoint has failed:", err.Error())
-		if err.Error() == "duplicate" {
-			SendErrorResponse(g, http.StatusConflict, "Provided duplicate playbook, already in database", "POST /playbook")
-		} else {
-			SendErrorResponse(g, http.StatusBadRequest, "Could not create playbook. Is the playbook correct?", "POST /playbook")
-		}
+		log.Error("Submit playbook Endpoint has failed: ", err)
+		apiError.SendErrorResponse(g, http.StatusBadRequest, "Could not create playbook", "POST /playbook", "")
 		return
 	}
 	g.JSON(http.StatusCreated, playbook)
@@ -141,7 +147,7 @@ func (handler *playbookHandler) GetPlaybookByID(g *gin.Context) {
 	playbook, err := handler.playbookRepo.Read(id)
 	if err != nil {
 		log.Debug("Could not find document for given id")
-		SendErrorResponse(g, http.StatusBadRequest, "Could not find playbook for given ID", "GET /playbook/{id}")
+		apiError.SendErrorResponse(g, http.StatusBadRequest, "Could not find playbook for given ID", "GET /playbook/{id}", "")
 		return
 	}
 	g.JSON(http.StatusOK, playbook)
@@ -161,22 +167,27 @@ func (handler *playbookHandler) GetPlaybookByID(g *gin.Context) {
 //	@failure		400		{object}	api.Error
 //	@failure		401	{object}	api.Error
 //	@failure		403	{object}	api.Error
+//	@failure		422	{object}	api.Error	"playbook is not valid, details lists why"
+//	@failure		500	{object}	api.Error
 //	@Security		BearerAuth
 //	@Router			/playbook/{id} [PUT]
 func (handler *playbookHandler) UpdatePlaybookByID(g *gin.Context) {
 	id := g.Param("id")
 	log.Trace("Trying to update playbook for id: ", id)
 
-	jsonData, err := io.ReadAll(g.Request.Body)
-	if err != nil {
-		log.Debug("Update playbook Endpoint has failed: ", err.Error())
-		SendErrorResponse(g, http.StatusBadRequest, "Failed to marshall json on server sider", "PUT /playbook/{id}")
+	playbook, ok := readPlaybook(g, "PUT /playbook/{id}")
+	if !ok {
 		return
 	}
-	updatedData, err := handler.playbookRepo.Update(id, &jsonData)
+	if playbook.ID != id {
+		log.Debug("Playbook id ", playbook.ID, " does not match the path id ", id)
+		apiError.SendErrorResponse(g, http.StatusBadRequest, "Playbook id does not match the id in the path", "PUT /playbook/{id}", "")
+		return
+	}
+	updatedData, err := handler.playbookRepo.Update(id, *playbook)
 	if err != nil {
 		log.Trace("Could not find document for given ")
-		SendErrorResponse(g, http.StatusBadRequest, "Could not find playbook for given ID", "PUT /playbook/{id}")
+		apiError.SendErrorResponse(g, http.StatusBadRequest, "Could not find playbook for given ID", "PUT /playbook/{id}", "")
 		return
 	}
 	g.JSON(http.StatusOK, updatedData)
@@ -202,17 +213,26 @@ func (handler *playbookHandler) DeleteByPlaybookID(g *gin.Context) {
 	err := handler.playbookRepo.Delete(id)
 	if err != nil {
 		log.Debug("Something when wrong tying to delete the playbook object. Does the object exists?")
-		SendErrorResponse(g, http.StatusBadRequest, "Could not delete object", "DELETE /playbook/{id}")
+		apiError.SendErrorResponse(g, http.StatusBadRequest, "Could not delete object", "DELETE /playbook/{id}", "")
 		return
 	}
 	g.Status(http.StatusOK)
 }
 
-func SendErrorResponse(g *gin.Context, status int, message string, orginal_call string) {
-	msg := gin.H{
-		"status":        strconv.Itoa(status),
-		"message":       message,
-		"original-call": orginal_call,
+// readPlaybook reads and validates the playbook in the request body. When it
+// returns false the error response has been sent.
+func readPlaybook(g *gin.Context, originalCall string) (*cacao.Playbook, bool) {
+	jsonData, err := io.ReadAll(g.Request.Body)
+	if err != nil {
+		log.Debug(originalCall, " has failed: ", err)
+		apiError.SendErrorResponse(g, http.StatusBadRequest, "Failed to read request body", originalCall, "")
+		return nil, false
 	}
-	g.JSON(status, msg)
+	playbook, err := decoder.ValidatePlaybook(jsonData)
+	if err != nil {
+		log.Error(originalCall, " refused playbook: ", err)
+		apiError.SendValidationErrorResponse(g, err, originalCall)
+		return nil, false
+	}
+	return playbook, true
 }

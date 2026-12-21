@@ -62,6 +62,7 @@ func NewTriggerHandler(controller decomposer_controller.IController, database da
 //	@failure		400		{object}	api.Error
 //	@failure		401	{object}	api.Error
 //	@failure		403	{object}	api.Error
+//	@failure		422	{object}	api.Error	"playbook is not valid, details lists why"
 //	@Security		BearerAuth
 //	@Router			/trigger/playbook/{id} [POST]
 func (handler *TriggerHandler) ExecuteById(context *gin.Context) {
@@ -77,11 +78,17 @@ func (handler *TriggerHandler) ExecuteById(context *gin.Context) {
 			"POST /trigger/playbook/"+id, err.Error())
 		return
 	}
+	if err := playbook.Validate(); err != nil {
+		log.Error("refused stored playbook ", id, ": ", err)
+		apiError.SendValidationErrorResponse(context, err, "POST /trigger/playbook/"+id)
+		return
+	}
 	if context.Request.Body != nil {
 		jsonData, err := io.ReadAll(context.Request.Body)
 		if err != nil {
 			log.Trace("Playbook trigger has failed to decode request body")
 			apiError.SendErrorResponse(context, http.StatusBadRequest, "Failed to decode request body", "POST /trigger/playbook/"+id, "")
+			return
 		}
 		err = MergeVariablesInPlaybook(&playbook, jsonData)
 		if err != nil {
@@ -106,6 +113,8 @@ func (handler *TriggerHandler) ExecuteById(context *gin.Context) {
 //	@failure		400			{object}	api.Error
 //	@failure		401	{object}	api.Error
 //	@failure		403	{object}	api.Error
+//	@failure		422	{object}	api.Error	"playbook is not valid, details lists why"
+//	@failure		500	{object}	api.Error
 //	@Security		BearerAuth
 //	@Router			/trigger/playbook [POST]
 func (handler *TriggerHandler) Execute(context *gin.Context) {
@@ -118,12 +127,10 @@ func (handler *TriggerHandler) Execute(context *gin.Context) {
 			"POST /trigger/playbook", "")
 		return
 	}
-	playbook := decoder.DecodeValidate(jsonData)
-	if playbook == nil {
-		log.Error("Failed to decode playbook")
-		apiError.SendErrorResponse(context, http.StatusBadRequest,
-			"Failed to decode playbook",
-			"POST /trigger/playbook", "")
+	playbook, err := decoder.ValidatePlaybook(jsonData)
+	if err != nil {
+		log.Error("refused playbook: ", err)
+		apiError.SendValidationErrorResponse(context, err, "POST /trigger/playbook")
 		return
 	}
 

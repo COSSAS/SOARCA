@@ -17,7 +17,29 @@ import (
 
 	"github.com/go-playground/assert/v2"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/mock"
 )
+
+// newPlaybook returns the smallest playbook that passes validation.
+func newPlaybook(id string, variables ...cacao.Variable) cacao.Playbook {
+	startId := "start--6b23c237-ade8-4d00-9aa1-75999738d557"
+	endId := "end--6b23c237-ade8-4d00-9aa1-75999738d558"
+	return cacao.Playbook{
+		ID:            id,
+		Type:          "playbook",
+		SpecVersion:   cacao.CACAO_VERSION_2,
+		Name:          "test",
+		CreatedBy:     "identity--96abab60-238a-44ff-8962-5806aa60cbce",
+		Created:       time.Unix(1, 0).UTC(),
+		Modified:      time.Unix(1, 0).UTC(),
+		WorkflowStart: startId,
+		Workflow: cacao.Workflow{
+			startId: {Type: cacao.StepTypeStart, OnCompletion: endId},
+			endId:   {Type: cacao.StepTypeEnd},
+		},
+		PlaybookVariables: cacao.NewVariables(variables...),
+	}
+}
 
 func TestExecutePlaybook(t *testing.T) {
 
@@ -79,13 +101,13 @@ func TestExecutePlaybook(t *testing.T) {
 	mock_reporter.On("ReportStepStart", executionId, step, cacao.NewVariables(addedVariables), timeNow).Return()
 	mock_reporter.On("ReportStepEnd", executionId, step, cacao.NewVariables(returnedVariables), nil, timeNow).Return()
 
-	playbook := cacao.Playbook{ID: playbookId, PlaybookVariables: cacao.NewVariables(initialVariables)}
+	playbook := newPlaybook(playbookId, initialVariables)
 	playbookRepoMock.On("Read", playbookId).Return(playbook, nil)
 	details := decomposer.ExecutionDetails{ExecutionId: executionId,
 		PlaybookId: playbookId,
 		Variables:  cacao.NewVariables(returnedVariables)}
 
-	playbook2 := cacao.Playbook{ID: playbookId, PlaybookVariables: cacao.NewVariables(expectedVariables)}
+	playbook2 := newPlaybook(playbookId, expectedVariables)
 
 	mockDecomposer.On("Execute", playbook2).Return(&details, nil)
 
@@ -97,4 +119,32 @@ func TestExecutePlaybook(t *testing.T) {
 	assert.Equal(t, err, nil)
 	assert.Equal(t, results, cacao.NewVariables(returnedVariables))
 
+}
+
+func TestInvalidStoredPlaybookFailsTheStep(t *testing.T) {
+	playbookRepoMock := new(mocks_playbook_test.MockPlaybook)
+	mockDecomposer := new(mock_decomposer.Mock_Decomposer)
+	mock_reporter := new(mock_reporter.Mock_Reporter)
+	mock_time := new(mock_time.MockTime)
+	controller := new(mock_decomposer_controller.Mock_Controller)
+	database := new(mock_database_controller.Mock_Controller)
+
+	playbook := newPlaybook("playbook--d09351a2-a075-40c8-8054-0b7c423db83f")
+	playbook.WorkflowStart = "start--00000000-ade8-4d00-9aa1-75999738d557"
+	step := cacao.Step{Type: cacao.StepTypePlaybookAction, PlaybookID: playbook.ID}
+
+	database.On("GetDatabaseInstance").Return(playbookRepoMock)
+	controller.On("NewDecomposer").Return(mockDecomposer)
+	playbookRepoMock.On("Read", playbook.ID).Return(playbook, nil)
+	mock_time.On("Now").Return(time.Time{})
+	mock_reporter.On("ReportStepStart", mock.Anything, step, mock.Anything, mock.Anything).Return()
+	mock_reporter.On("ReportStepEnd", mock.Anything, step, mock.Anything, mock.MatchedBy(func(err error) bool {
+		return err != nil
+	}), mock.Anything).Return()
+
+	_, err := New(controller, database, mock_reporter, mock_time).Execute(execution.Metadata{}, step, cacao.NewVariables())
+
+	assert.MatchRegex(t, err.Error(), "/workflow_start start step .* not found in workflow")
+	mockDecomposer.AssertNotCalled(t, "Execute", mock.Anything)
+	mock_reporter.AssertExpectations(t)
 }
