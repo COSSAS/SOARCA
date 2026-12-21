@@ -106,6 +106,11 @@ func (variables *Variables) Validate() error {
 // without a fixed format (string, dictionary, hashes) accept any value.
 func validVariableValue(variable Variable) error {
 
+	// All variables may be empty at the start
+	if variable.Value == "" {
+		return nil
+	}
+
 	switch variable.Type {
 	case VariableTypeString, VariableTypeDictionary, VariableTypeHash,
 		VariableTypeMd5Has, VariableTypeSha256, VariableTypeHexString:
