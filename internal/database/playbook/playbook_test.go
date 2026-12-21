@@ -33,7 +33,7 @@ func TestInvalidStoredPlaybooksAreLogged(t *testing.T) {
 	stored := storedPlaybooks{playbooks: []any{readPlaybook(t, "playbook.json"), invalid}}
 	hook := test.NewLocal(log.Logger)
 
-	SetupPlaybookRepository(stored, nil).LogInvalidPlaybooks()
+	SetupPlaybookRepository(stored, nil)
 
 	assert.Equal(t, len(hook.AllEntries()), 1)
 	assert.Equal(t, hook.LastEntry().Message, "1 stored playbooks are not valid and will not run: "+invalid.ID)
@@ -46,7 +46,7 @@ func TestReachingTheReadLimitIsLogged(t *testing.T) {
 	}
 	hook := test.NewLocal(log.Logger)
 
-	SetupPlaybookRepository(stored, nil).LogInvalidPlaybooks()
+	SetupPlaybookRepository(stored, nil)
 
 	assert.Equal(t, len(hook.AllEntries()), 1)
 	assert.Equal(t, hook.LastEntry().Message, "only the first 100 stored playbooks were validated")
