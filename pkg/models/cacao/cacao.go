@@ -65,30 +65,32 @@ type (
 
 // CACAO Variable
 type Variable struct {
-	Type        string `bson:"type" json:"type" validate:"required" example:"string"`                    // Type of the variable should be OASIS  variable-type-ov
-	Name        string `bson:"name,omitempty" json:"name,omitempty" example:"__example_string__"`        // The name of the variable in the style __variable_name__ (not part of CACAO spec, but included in object for utility)
-	Description string `bson:"description,omitempty" json:"description,omitempty" example:"some string"` // A description of the variable
-	Value       string `bson:"value,omitempty" json:"value,omitempty" example:"this is a value"`         // The value of the that the variable will evaluate to
-	Constant    bool   `bson:"constant,omitempty" json:"constant,omitempty" example:"false"`             // Indicate if it's a constant
-	External    bool   `bson:"external,omitempty" json:"external,omitempty" example:"false"`             // Indicate if it's external
+	Type        VariableType `bson:"type" json:"type" validate:"required" example:"string"`                    // Type of the variable should be OASIS  variable-type-ov
+	Name        string       `bson:"name,omitempty" json:"name,omitempty" example:"__example_string__"`        // The name of the variable in the style __variable_name__ (not part of CACAO spec, but included in object for utility)
+	Description string       `bson:"description,omitempty" json:"description,omitempty" example:"some string"` // A description of the variable
+	Value       string       `bson:"value,omitempty" json:"value,omitempty" example:"this is a value"`         // The value of the that the variable will evaluate to
+	Constant    bool         `bson:"constant,omitempty" json:"constant,omitempty" example:"false"`             // Indicate if it's a constant
+	External    bool         `bson:"external,omitempty" json:"external,omitempty" example:"false"`             // Indicate if it's external
 }
 
+type VariableType string
+
 const (
-	VariableTypeBool        = "bool"
-	VariableTypeDictionary  = "dictionary"
-	VariableTypeFloat       = "float"
-	VariableTypeHexString   = "hexstring"
-	VariableTypeInt         = "integer"
-	VariableTypeIpv4Address = "ipv4-addr"
-	VariableTypeIpv6Address = "ipv6-addr"
-	VariableTypeLong        = "long"
-	VariableTypeMacAddress  = "mac-addr"
-	VariableTypeHash        = "hash"
-	VariableTypeMd5Has      = "md5-hash"
-	VariableTypeSha256      = "sha256-hash"
-	VariableTypeString      = "string"
-	VariableTypeUri         = "uri"
-	VariableTypeUuid        = "uuid"
+	VariableTypeBool        VariableType = "bool"
+	VariableTypeDictionary  VariableType = "dictionary"
+	VariableTypeFloat       VariableType = "float"
+	VariableTypeHexString   VariableType = "hexstring"
+	VariableTypeInt         VariableType = "integer"
+	VariableTypeIpv4Address VariableType = "ipv4-addr"
+	VariableTypeIpv6Address VariableType = "ipv6-addr"
+	VariableTypeLong        VariableType = "long"
+	VariableTypeMacAddress  VariableType = "mac-addr"
+	VariableTypeHash        VariableType = "hash"
+	VariableTypeMd5Has      VariableType = "md5-hash"
+	VariableTypeSha256      VariableType = "sha256-hash"
+	VariableTypeString      VariableType = "string"
+	VariableTypeUri         VariableType = "uri"
+	VariableTypeUuid        VariableType = "uuid"
 )
 
 type Playbook struct {
@@ -261,6 +263,11 @@ type DataMarking struct {
 	Attribution                string               `bson:"attribution,omitempty" json:"attribution,omitempty"`
 	UnmodifiedResale           string               `bson:"unmodified_resale,omitempty" json:"unmodified_resale,omitempty"`
 	MarkingExtensions          Extensions           `bson:"marking_extensions,omitempty" json:"marking_extensions,omitempty"`
+}
+
+type CacaoData interface {
+	DataMarking | Step | Playbook | AgentTarget | AgentTargets | Variable | Variables | AuthenticationInformation
+	// Validate()
 }
 
 // Deprecated

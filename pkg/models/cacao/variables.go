@@ -2,7 +2,12 @@ package cacao
 
 import (
 	"fmt"
+	"net"
+	"net/url"
+	"strconv"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 // Initialize new Variables
@@ -83,4 +88,64 @@ func (variables *Variables) Merge(source Variables) {
 	for _, variable := range source {
 		variables.InsertOrReplace(variable)
 	}
+}
+
+func (variables *Variables) Validate() error {
+
+	for _, variable := range *variables {
+		err := validVariableValue(variable)
+		if err != nil {
+			return err
+		}
+
+	}
+	return nil
+}
+
+// ValidVariableValue checks value against a CACAO variable type. Types
+// without a fixed format (string, dictionary, hashes) accept any value.
+func validVariableValue(variable Variable) error {
+
+	switch variable.Type {
+	case VariableTypeString, VariableTypeDictionary, VariableTypeHash,
+		VariableTypeMd5Has, VariableTypeSha256, VariableTypeHexString:
+		return nil
+	case VariableTypeBool:
+		_, err := strconv.ParseBool(variable.Value)
+		return wrapValue(variable.Type, err)
+	case VariableTypeInt, VariableTypeLong:
+		_, err := strconv.ParseInt(variable.Value, 10, 64)
+		return wrapValue(variable.Type, err)
+	case VariableTypeFloat:
+		_, err := strconv.ParseFloat(variable.Value, 64)
+		return wrapValue(variable.Type, err)
+	case VariableTypeIpv4Address:
+		if ip := net.ParseIP(variable.Value); ip == nil || ip.To4() == nil {
+			return fmt.Errorf("value is not a valid %s", variable.Type)
+		}
+		return nil
+	case VariableTypeIpv6Address:
+		if ip := net.ParseIP(variable.Value); ip == nil || ip.To4() != nil {
+			return fmt.Errorf("value is not a valid %s", variable.Type)
+		}
+		return nil
+	case VariableTypeMacAddress:
+		_, err := net.ParseMAC(variable.Value)
+		return wrapValue(variable.Type, err)
+	case VariableTypeUri:
+		_, err := url.ParseRequestURI(variable.Value)
+		return wrapValue(variable.Type, err)
+	case VariableTypeUuid:
+		_, err := uuid.Parse(variable.Value)
+		return wrapValue(variable.Type, err)
+	default:
+		return fmt.Errorf("unknown variable type %q", variable.Type)
+	}
+}
+
+func wrapValue(variableType VariableType, err error) error {
+	if err != nil {
+		return fmt.Errorf("value is not a valid %s", variableType)
+	}
+	return nil
 }
