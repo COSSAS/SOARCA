@@ -27,6 +27,7 @@ import (
 	"soarca/pkg/keymanagement"
 	"soarca/pkg/keymanagement/loader"
 	"soarca/pkg/keymanagement/oauth"
+	"soarca/pkg/models/validator"
 	"soarca/pkg/reporting/cases"
 	"soarca/pkg/reporting/reporter"
 	"soarca/pkg/utils/guid"
@@ -231,6 +232,13 @@ func Initialize(configuration *config.Config) error {
 		return errors.New("controller needs a configuration")
 	}
 	mainController.configuration = configuration
+
+	// Playbook validation reads the schema URL on every call, so an update
+	// through the API applies to the next playbook.
+	validator.SetRemoteSchemaUrl(configuration.Dynamic().ValidationSchemaUrl)
+	configuration.OnChange(func(before config.Dynamic, after config.Dynamic) {
+		validator.SetRemoteSchemaUrl(after.ValidationSchemaUrl)
+	})
 
 	gin.SetMode(configuration.Static.Server.GinMode)
 	app := gin.New()
