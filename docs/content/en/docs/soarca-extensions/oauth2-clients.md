@@ -65,7 +65,6 @@ Refer to the client from `oauth2` authentication information with `kms` set to `
     "type": "oauth2",
     "name": "Ticketing API",
     "oauth_header": "Bearer",
-    "token": "",
     "kms": true,
     "kms_key_identifier": "ticketing"
   }
@@ -80,7 +79,7 @@ Refer to the client from `oauth2` authentication information with `kms` set to `
 }
 ```
 
-The CACAO schema requires `oauth_header` and `token` on `oauth2` authentication information, and says the token must not be filled in when `kms` is used. Keep both, with `token` empty.
+`token` is optional, and the CACAO specification says it must not be filled in when `kms` is used, so leave it out. `oauth_header` is required.
 
 When a step runs, SOARCA sends `Authorization: Bearer <access token>`. The token is never stored in playbook variables or execution reports.
 
