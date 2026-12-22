@@ -134,3 +134,28 @@ func TestBranchesThatJoinAreNotALoop(t *testing.T) {
 	assert.Equal(t, violationsOf(t, NewValidationError(checkWorkflow(&playbook))),
 		[]Violation{{Path: "/workflow/end--1", Message: "step with no branches is not an end step"}})
 }
+
+func TestInvalidVariablesAreReturnedInOrder(t *testing.T) {
+	playbook := readPlaybook(t, "playbook.json")
+	stepId := playbook.WorkflowStart
+	step := playbook.Workflow[stepId]
+	step.StepVariables = Variables{
+		"__address__": {Type: VariableTypeIpv4Address, Value: "localhost"},
+		"__count__":   {Type: VariableTypeInt, Value: "1"},
+	}
+	playbook.Workflow[stepId] = step
+	playbook.PlaybookVariables = Variables{
+		"__port__":    {Type: VariableTypeInt, Value: "abc"},
+		"__enabled__": {Type: VariableTypeBool, Value: "maybe"},
+		"__empty__":   {Type: VariableTypeInt, External: true},
+	}
+	expected := []Violation{
+		{Path: "/playbook_variables/__enabled__/value", Message: "value is not a valid bool"},
+		{Path: "/playbook_variables/__port__/value", Message: "value is not a valid integer"},
+		{Path: "/workflow/" + stepId + "/step_variables/__address__/value", Message: "value is not a valid ipv4-addr"},
+	}
+	// Variables are maps, so repeat to catch a random order.
+	for range 20 {
+		assert.Equal(t, violationsOf(t, playbook.Validate()), expected)
+	}
+}

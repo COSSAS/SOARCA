@@ -7,13 +7,34 @@ import (
 	"strconv"
 )
 
-// Validate checks what the CACAO JSON schema cannot: the timestamps and the
-// workflow. It returns a *ValidationError when the playbook is not valid.
+// Validate checks what the CACAO JSON schema cannot: the timestamps, the
+// workflow and the variable values. It returns a *ValidationError when the
+// playbook is not valid.
 //
 // It does not check the schema. Decoding drops and adds properties, so only the
 // original JSON can be checked against it, see decoder.ValidatePlaybook.
 func (playbook *Playbook) Validate() error {
-	return NewValidationError(append(checkTimestamps(playbook), checkWorkflow(playbook)...))
+	violations := append(checkTimestamps(playbook), checkWorkflow(playbook)...)
+	violations = append(violations, checkVariables(playbook.PlaybookVariables, "playbook_variables")...)
+	for stepId, step := range playbook.Workflow {
+		violations = append(violations, checkVariables(step.StepVariables, "workflow", stepId, "step_variables")...)
+	}
+	return NewValidationError(violations)
+}
+
+// checkVariables checks that every value matches the type of its variable. The
+// path tokens say where the variables are in the playbook.
+func checkVariables(variables Variables, path ...string) []Violation {
+	var violations []Violation
+	for name, variable := range variables {
+		if err := validVariableValue(variable); err != nil {
+			violations = append(violations, Violation{
+				Path:    JsonPointer(path...) + JsonPointer(name, "value"),
+				Message: err.Error(),
+			})
+		}
+	}
+	return violations
 }
 
 // checkTimestamps checks that created and modified are set and that valid_until
@@ -34,8 +55,6 @@ func checkTimestamps(playbook *Playbook) []Violation {
 
 // checkWorkflow checks that everything a step refers to exists, that contact
 // emails are valid, and that every branch ends.
-//
-// NOTE: it DOES NOT check for variables
 func checkWorkflow(playbook *Playbook) []Violation {
 	var violations []Violation
 	if _, ok := playbook.Workflow[playbook.WorkflowStart]; !ok {
