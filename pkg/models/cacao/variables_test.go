@@ -249,14 +249,18 @@ func TestVariablesValidateValues(t *testing.T) {
 	}
 }
 
-func TestVariablesValidateFindsInvalidBetweenValid(t *testing.T) {
+func TestVariablesValidateReturnsOnlyInvalid(t *testing.T) {
 	variables := NewVariables(
 		Variable{Name: "__var0__", Type: VariableTypeString, Value: "GO"},
 		Variable{Name: "__var1__", Type: VariableTypeInt, Value: "COOL"},
-		Variable{Name: "__var2__", Type: VariableTypeBool, Value: "true"},
+		Variable{Name: "__var2__", Type: VariableTypeBool, Value: "maybe"},
 	)
-	assert.NotEqual(t, variables.Validate(), nil)
+	assert.Equal(t, violationsOf(t, variables.Validate()), []Violation{
+		{Path: "/__var1__/value", Message: "value is not a valid integer"},
+		{Path: "/__var2__/value", Message: "value is not a valid bool"},
+	})
 
 	variables.InsertOrReplace(Variable{Name: "__var1__", Type: VariableTypeInt, Value: "1"})
+	variables.InsertOrReplace(Variable{Name: "__var2__", Type: VariableTypeBool, Value: "true"})
 	assert.Equal(t, variables.Validate(), nil)
 }

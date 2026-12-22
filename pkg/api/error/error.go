@@ -24,8 +24,8 @@ func SendErrorResponse(g *gin.Context,
 	})
 }
 
-// SendValidationErrorResponse answers a call whose playbook was refused with err
-// by decoder.ValidatePlaybook or Playbook.Validate.
+// SendValidationErrorResponse answers a call that was refused with err by
+// decoder.ValidatePlaybook, Playbook.Validate or Variables.Validate.
 func SendValidationErrorResponse(g *gin.Context, err error, originalCall string) {
 	var invalid *cacao.ValidationError
 	switch {
@@ -36,7 +36,7 @@ func SendValidationErrorResponse(g *gin.Context, err error, originalCall string)
 		}
 		g.JSON(http.StatusUnprocessableEntity, api.Error{
 			Status:       http.StatusUnprocessableEntity,
-			Message:      "Playbook is not valid",
+			Message:      "Validation failed",
 			OriginalCall: originalCall,
 			Details:      details,
 		})

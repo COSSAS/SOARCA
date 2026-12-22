@@ -62,7 +62,7 @@ func NewTriggerHandler(controller decomposer_controller.IController, database da
 //	@failure		400		{object}	api.Error
 //	@failure		401	{object}	api.Error
 //	@failure		403	{object}	api.Error
-//	@failure		422	{object}	api.Error	"playbook is not valid, details lists why"
+//	@failure		422	{object}	api.Error	"playbook or variables are not valid, details lists why"
 //	@Security		BearerAuth
 //	@Router			/trigger/playbook/{id} [POST]
 func (handler *TriggerHandler) ExecuteById(context *gin.Context) {
@@ -91,6 +91,12 @@ func (handler *TriggerHandler) ExecuteById(context *gin.Context) {
 			return
 		}
 		err = MergeVariablesInPlaybook(&playbook, jsonData)
+		var invalid *cacao.ValidationError
+		if errors.As(err, &invalid) {
+			log.Error("refused variables for playbook ", id, ": ", err)
+			apiError.SendValidationErrorResponse(context, err, "POST /trigger/playbook/"+id)
+			return
+		}
 		if err != nil {
 			log.Error(err)
 			apiError.SendErrorResponse(context, http.StatusBadRequest, fmt.Sprintf("Cannot execute. reason: %s", err), "POST /trigger/playbook/"+id, "")

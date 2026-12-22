@@ -90,16 +90,10 @@ func (variables *Variables) Merge(source Variables) {
 	}
 }
 
+// Validate checks that every value matches the type of its variable. It returns
+// a *ValidationError when one does not.
 func (variables *Variables) Validate() error {
-
-	for _, variable := range *variables {
-		err := validVariableValue(variable)
-		if err != nil {
-			return err
-		}
-
-	}
-	return nil
+	return NewValidationError(checkVariables(*variables))
 }
 
 // ValidVariableValue checks value against a CACAO variable type. Types
