@@ -144,7 +144,8 @@ func validVariableValue(variable Variable) error {
 		_, err := uuid.Parse(variable.Value)
 		return wrapValue(variable.Type, err)
 	default:
-		return fmt.Errorf("unknown variable type %q", variable.Type)
+		// Allow open vocab but no checks for that.
+		return nil
 	}
 }
 
