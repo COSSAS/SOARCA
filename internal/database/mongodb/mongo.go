@@ -95,11 +95,19 @@ func isDuplicate(err error) bool {
 }
 
 func (mongocollection *mongoCollection[T]) Read(id string) (any, error) {
+	return mongocollection.read(id)
+}
+
+func (mongocollection *mongoCollection[T]) read(id string) (any, error) {
 	var collection T
 	context, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	err := mongocollection.Collection.FindOne(context, bson.M{"_id": id}).Decode(&collection)
 	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			log.Trace("Can not find object for given findOptions: ", err)
+			return nil, database.ErrNonExistent
+		}
 		log.Debug("Error in FindOne operation: ", err)
 		return nil, err
 	}
@@ -159,7 +167,7 @@ func (mongocollection *mongoCollection[T]) Create(data interface{}) error {
 		log.Error("Failed as input object does not match required collection type")
 		return errors.New("input type for Create function is not in accordance with required type")
 	}
-	// ctx := context.Background()
+
 	context, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	_, err := mongocollection.Collection.InsertOne(context, data)
@@ -173,17 +181,15 @@ func (mongocollection *mongoCollection[T]) Create(data interface{}) error {
 }
 
 func (mongocollection *mongoCollection[T]) Update(id string, data interface{}) error {
-	var collectionFind T
+	_, err := mongocollection.read(id)
+	if err != nil {
+		// return directly with the read error as the document does not exist or a connection error occured
+		return nil
+	}
 	context, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	err := mongocollection.Collection.FindOne(context, bson.M{"_id": id}).Decode(&collectionFind)
-	if err != nil {
-		log.Debug(err)
-		return err
-	}
 	filter := bson.M{"_id": id}
 	update := bson.M{"$set": data}
-
 	_, err = mongocollection.Collection.UpdateOne(context, filter, update)
 	if err != nil {
 		log.Debug(err)
