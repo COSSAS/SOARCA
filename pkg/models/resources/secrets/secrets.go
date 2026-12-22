@@ -24,6 +24,8 @@ var (
 	ErrExists   = errors.New("secret already exists")
 	ErrConflict = errors.New("secret version conflict")
 	ErrInvalid  = errors.New("invalid secret")
+	// ErrDeleted means the version is soft-deleted and can be undeleted.
+	ErrDeleted = errors.New("secret version deleted")
 	// ErrDestroyed means the version existed but its value is gone.
 	ErrDestroyed = errors.New("secret version destroyed")
 )
@@ -51,6 +53,13 @@ type Metadata struct {
 type Secret struct {
 	Metadata
 	Value Value `json:"value"`
+}
+
+type VersionInfo struct {
+	Version   int       `json:"version"`
+	Created   time.Time `json:"created"`
+	Deleted   bool      `json:"deleted"`
+	Destroyed bool      `json:"destroyed"`
 }
 
 // Value holds secret bytes behind a function. fmt prints a function as an

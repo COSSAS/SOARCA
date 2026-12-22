@@ -11,7 +11,7 @@ import (
 )
 
 func TestCreateValidates(t *testing.T) {
-	service := manager.New(memorysecrets.New())
+	service := manager.New(memorysecrets.New(0))
 	value := models.NewValue([]byte("hunter2"))
 
 	cases := []struct {
@@ -33,7 +33,7 @@ func TestCreateValidates(t *testing.T) {
 }
 
 func TestManagerAndReader(t *testing.T) {
-	service := manager.New(memorysecrets.New())
+	service := manager.New(memorysecrets.New(0))
 	var manager secrets.ISecretsManager = service
 	var reader secrets.ISecretsReader = service
 
@@ -51,6 +51,15 @@ func TestManagerAndReader(t *testing.T) {
 	value, err = reader.GetValue("db", 1)
 	if err != nil || string(value.Reveal()) != "hunter2" {
 		t.Fatalf("read version 1: %v", err)
+	}
+	if err := manager.DeleteVersion("db", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reader.GetLatestValue("db"); !errors.Is(err, models.ErrDeleted) {
+		t.Fatalf("read deleted: got %v", err)
+	}
+	if meta, err := manager.Metadata("db"); err != nil || meta.Version != 1 {
+		t.Fatalf("metadata of deleted version: %+v, %v", meta, err)
 	}
 	if _, err := manager.Metadata("missing"); !errors.Is(err, models.ErrNotFound) {
 		t.Fatalf("missing: got %v", err)

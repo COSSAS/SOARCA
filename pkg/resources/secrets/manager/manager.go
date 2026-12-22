@@ -33,8 +33,11 @@ func (manager *Secrets) List() ([]models.Metadata, error) {
 }
 
 func (manager *Secrets) Metadata(name string) (models.Metadata, error) {
-	secret, err := manager.repository.Read(name)
-	return secret.Metadata, err
+	return manager.repository.Metadata(name)
+}
+
+func (manager *Secrets) Versions(name string) ([]models.VersionInfo, error) {
+	return manager.repository.Versions(name)
 }
 
 func (manager *Secrets) GetLatestValue(name string) (models.Value, error) {
@@ -66,6 +69,18 @@ func (manager *Secrets) Update(name string, cas int, value models.Value) (models
 		return models.Metadata{}, fmt.Errorf("%w: value is empty", models.ErrInvalid)
 	}
 	return manager.repository.Update(name, cas, value)
+}
+
+func (manager *Secrets) DeleteVersion(name string, version int) error {
+	return manager.repository.DeleteVersion(name, version)
+}
+
+func (manager *Secrets) UndeleteVersion(name string, version int) error {
+	return manager.repository.UndeleteVersion(name, version)
+}
+
+func (manager *Secrets) DestroyVersion(name string, version int) error {
+	return manager.repository.DestroyVersion(name, version)
 }
 
 func (manager *Secrets) Delete(name string) error {
