@@ -1,7 +1,6 @@
 package memory
 
 import (
-	"errors"
 	"soarca/internal/database"
 	"soarca/pkg/models/api"
 	"soarca/pkg/models/cacao"
@@ -51,7 +50,7 @@ func (memory *InMemoryDatabase) Create(playbook cacao.Playbook) (cacao.Playbook,
 func (memory *InMemoryDatabase) Read(id string) (cacao.Playbook, error) {
 	playbook, ok := memory.playbooks[id]
 	if !ok {
-		return cacao.Playbook{}, errors.New("playbook is not in repository")
+		return cacao.Playbook{}, database.ErrNonExistent
 	}
 	return playbook, nil
 }

@@ -126,7 +126,11 @@ func (mongocollection *mongoCollection[T]) Find(query map[string]string, findOps
 	defer cancel()
 	cursors, err := mongocollection.Collection.Find(context, bsonQuery, opts.findOptions)
 	if err != nil {
-		log.Debug("Can not find object for given findOptions: ", err)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			log.Trace("Can not find object for given findOptions: ", err)
+			return nil, database.ErrNonExistent
+		}
+		log.Debug("An internal mongo error occured: ", err)
 		return nil, err
 	}
 
