@@ -44,7 +44,9 @@ func TestCreateAndRead(t *testing.T) {
 
 func TestUpdateKeepsVersions(t *testing.T) {
 	database := New(0)
-	database.Create(newSecret("db"))
+	if _, err := database.Create(newSecret("db")); err != nil {
+		t.Fatal(err)
+	}
 
 	meta, err := database.Update("db", 1, value("v2"))
 	if err != nil || meta.Version != 2 || meta.OldestVersion != 1 {
@@ -74,12 +76,19 @@ func TestUpdateKeepsVersions(t *testing.T) {
 
 func TestMaxVersionsTrimsOldest(t *testing.T) {
 	database := New(2)
-	database.Create(newSecret("db"))
-	database.Update("db", 1, value("v2"))
-	meta, _ := database.Update("db", 2, value("v3"))
+	if _, err := database.Create(newSecret("db")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Update("db", 1, value("v2")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Update("db", 2, value("v3")); err != nil {
+		t.Fatal(err)
+	}
 
-	if meta.Version != 3 || meta.OldestVersion != 2 {
-		t.Fatalf("metadata: %+v", meta)
+	meta, err := database.Metadata("db")
+	if err != nil || meta.Version != 3 || meta.OldestVersion != 2 {
+		t.Fatalf("metadata: %+v, %v", meta, err)
 	}
 	if _, err := readVersion(t, database, 1); !errors.Is(err, secrets.ErrNotFound) {
 		t.Fatalf("trimmed version: got %v", err)
@@ -94,8 +103,12 @@ func TestMaxVersionsTrimsOldest(t *testing.T) {
 
 func TestDeleteAndUndeleteVersion(t *testing.T) {
 	database := New(0)
-	database.Create(newSecret("db"))
-	database.Update("db", 1, value("v2"))
+	if _, err := database.Create(newSecret("db")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Update("db", 1, value("v2")); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := database.DeleteVersion("db", 2); err != nil {
 		t.Fatal(err)
@@ -124,8 +137,12 @@ func TestDeleteAndUndeleteVersion(t *testing.T) {
 
 func TestDestroyVersion(t *testing.T) {
 	database := New(0)
-	database.Create(newSecret("db"))
-	database.Update("db", 1, value("v2"))
+	if _, err := database.Create(newSecret("db")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Update("db", 1, value("v2")); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := database.DestroyVersion("db", 1); err != nil {
 		t.Fatal(err)
@@ -151,11 +168,14 @@ func TestDestroyVersion(t *testing.T) {
 
 func TestListAndDelete(t *testing.T) {
 	database := New(0)
-	database.Create(newSecret("b"))
-	database.Create(newSecret("a"))
+	for _, name := range []string{"b", "a"} {
+		if _, err := database.Create(newSecret(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
 
-	list, _ := database.List()
-	if len(list) != 2 || list[0].Name != "a" || list[1].Name != "b" {
+	list, err := database.List()
+	if err != nil || len(list) != 2 || list[0].Name != "a" || list[1].Name != "b" {
 		t.Fatalf("list: %+v", list)
 	}
 	if err := database.Delete("a"); err != nil {
@@ -172,7 +192,9 @@ func TestListAndDelete(t *testing.T) {
 // Run with -race. Only one of the concurrent writers with the same cas may win.
 func TestConcurrentUpdates(t *testing.T) {
 	database := New(0)
-	database.Create(newSecret("db"))
+	if _, err := database.Create(newSecret("db")); err != nil {
+		t.Fatal(err)
+	}
 
 	var wins sync.WaitGroup
 	var mutex sync.Mutex
@@ -186,9 +208,15 @@ func TestConcurrentUpdates(t *testing.T) {
 				won++
 				mutex.Unlock()
 			}
-			database.List()
-			database.Versions("db")
-			database.DeleteVersion("db", 1)
+			if _, err := database.List(); err != nil {
+				t.Error(err)
+			}
+			if _, err := database.Versions("db"); err != nil {
+				t.Error(err)
+			}
+			if err := database.DeleteVersion("db", 1); err != nil {
+				t.Error(err)
+			}
 		}()
 	}
 	wins.Wait()
