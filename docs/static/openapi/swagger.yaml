@@ -767,9 +767,10 @@ definitions:
         example: __example_string__
         type: string
       type:
+        allOf:
+        - $ref: '#/definitions/cacao.VariableType'
         description: Type of the variable should be OASIS  variable-type-ov
         example: string
-        type: string
       value:
         description: The value of the that the variable will evaluate to
         example: this is a value
@@ -777,6 +778,40 @@ definitions:
     required:
     - type
     type: object
+  cacao.VariableType:
+    enum:
+    - bool
+    - dictionary
+    - float
+    - hexstring
+    - integer
+    - ipv4-addr
+    - ipv6-addr
+    - long
+    - mac-addr
+    - hash
+    - md5-hash
+    - sha256-hash
+    - string
+    - uri
+    - uuid
+    type: string
+    x-enum-varnames:
+    - VariableTypeBool
+    - VariableTypeDictionary
+    - VariableTypeFloat
+    - VariableTypeHexString
+    - VariableTypeInt
+    - VariableTypeIpv4Address
+    - VariableTypeIpv6Address
+    - VariableTypeLong
+    - VariableTypeMacAddress
+    - VariableTypeHash
+    - VariableTypeMd5Has
+    - VariableTypeSha256
+    - VariableTypeString
+    - VariableTypeUri
+    - VariableTypeUuid
   cacao.Variables:
     additionalProperties:
       $ref: '#/definitions/cacao.Variable'
@@ -1487,7 +1522,7 @@ paths:
           schema:
             $ref: '#/definitions/api.Error'
         "422":
-          description: playbook is not valid, details lists why
+          description: playbook or variables are not valid, details lists why
           schema:
             $ref: '#/definitions/api.Error'
       security:
