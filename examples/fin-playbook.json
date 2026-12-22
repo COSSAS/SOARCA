@@ -11,7 +11,7 @@
     "impact": 0,
     "workflow_start": "start--b6c62023-dbd4-422e-adf9-505277f29a79",
     "agent_definitions": {
-        "soarca-fin-pong-f896bb3b-bb37-429e-8ece-2d4286cf326d": {
+        "soarca-fin--f896bb3b-bb37-429e-8ece-2d4286cf326d": {
             "name": "soarca-fin-pong-f896bb3b-bb37-429e-8ece-2d4286cf326d",
             "type": "net-address"
         }
@@ -26,7 +26,7 @@
         },
         "action--2fd6bca0-24ed-4d74-8eae-da126a84f7c4": {
             "type": "action",
-            "agent": "soarca-fin-pong-f896bb3b-bb37-429e-8ece-2d4286cf326d",
+            "agent": "soarca-fin--f896bb3b-bb37-429e-8ece-2d4286cf326d",
             "commands": [
                 {
                     "type": "pong"

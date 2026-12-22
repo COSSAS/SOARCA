@@ -3,17 +3,14 @@ package validator
 import (
 	"bytes"
 	"fmt"
-	"strings"
+	"soarca/pkg/models/cacao"
 
 	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 )
 
-type Violation struct {
-	Path    string `json:"path"`
-	Message string `json:"message"`
-}
+type Violation = cacao.Violation
 
 // ValidateAuthenticationInfo checks one CACAO authentication-info object
 // against the embedded schema for its type. It returns nil when the object is
@@ -103,7 +100,7 @@ func flattenValidationError(err error) []Violation {
 			return
 		}
 		violation := Violation{
-			Path:    jsonPointer(node.InstanceLocation),
+			Path:    cacao.JsonPointer(node.InstanceLocation...),
 			Message: node.ErrorKind.LocalizedString(messagePrinter),
 		}
 		if !seen[violation] {
@@ -113,18 +110,6 @@ func flattenValidationError(err error) []Violation {
 	}
 	collectLeaves(schemaError)
 	return violations
-}
-
-// jsonPointer builds an RFC 6901 pointer from path tokens.
-func jsonPointer(tokens []string) string {
-	var builder strings.Builder
-	for _, token := range tokens {
-		builder.WriteByte('/')
-		token = strings.ReplaceAll(token, "~", "~0")
-		token = strings.ReplaceAll(token, "/", "~1")
-		builder.WriteString(token)
-	}
-	return builder.String()
 }
 
 func jsonTypeName(value any) string {

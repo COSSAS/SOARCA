@@ -1,6 +1,7 @@
 package validator
 
 import (
+	"errors"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"soarca/pkg/models/cacao"
 
 	"github.com/go-playground/assert/v2"
 )
@@ -64,6 +67,9 @@ func TestRemoteSchemaNotFound(t *testing.T) {
 	assert.Equal(t, err, nil)
 	err = IsValidCacaoJson(validPlaybook)
 	assert.NotEqual(t, err, nil)
+	var invalid *cacao.ValidationError
+	assert.Equal(t, errors.As(err, &invalid), false)
+	assert.Equal(t, errors.Is(err, ErrInvalidJson), false)
 	assert.Equal(t, strings.Contains(err.Error(), "returned status 404"), true)
 }
 

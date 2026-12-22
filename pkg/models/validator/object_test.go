@@ -44,9 +44,17 @@ func TestValidateAuthenticationInfo(t *testing.T) {
 			expected: nil,
 		},
 		{
-			name:     "oauth2 missing token",
-			body:     `{"type":"oauth2","oauth_header":"Authorization"}`,
-			expected: []Violation{{Path: "", Message: "missing property 'token'"}},
+			name: "oauth2 without token",
+			body: `{"type":"oauth2","oauth_header":"Authorization"}`,
+		},
+		{
+			name:     "oauth2 missing oauth_header",
+			body:     `{"type":"oauth2","token":"abc"}`,
+			expected: []Violation{{Path: "", Message: "missing property 'oauth_header'"}},
+		},
+		{
+			name: "oauth2 kms without token",
+			body: `{"type":"oauth2","oauth_header":"Bearer","kms":true,"kms_key_identifier":"client"}`,
 		},
 		{
 			name:     "user-auth valid",

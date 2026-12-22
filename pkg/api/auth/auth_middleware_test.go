@@ -9,6 +9,7 @@ import (
 
 	"soarca/pkg/auth"
 	"soarca/pkg/auth/roles"
+	"soarca/pkg/models/api"
 	"soarca/test/unittest/mocks/mock_auth"
 
 	"github.com/gin-gonic/gin"
@@ -95,11 +96,11 @@ func TestErrorUsesTheSoarcaErrorFormat(t *testing.T) {
 
 	assert.Equal(t, recorder.Header().Get("WWW-Authenticate"),
 		`Bearer realm="soarca", resource_metadata="http://example.com/.well-known/oauth-protected-resource"`)
-	var body map[string]string
+	var body api.Error
 	assert.Equal(t, json.Unmarshal(recorder.Body.Bytes(), &body), nil)
-	assert.Equal(t, body["status"], "401")
-	assert.Equal(t, body["message"], "unauthenticated")
-	assert.Equal(t, body["original-call"], "GET /playbook/")
+	assert.Equal(t, body.Status, http.StatusUnauthorized)
+	assert.Equal(t, body.Message, "unauthenticated")
+	assert.Equal(t, body.OriginalCall, "GET /playbook/")
 }
 
 func TestRequireWithoutMiddlewareIs401(t *testing.T) {

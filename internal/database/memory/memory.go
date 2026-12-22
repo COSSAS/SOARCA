@@ -1,10 +1,9 @@
 package memory
 
 import (
-	"errors"
+	"soarca/internal/database"
 	"soarca/pkg/models/api"
 	"soarca/pkg/models/cacao"
-	"soarca/pkg/models/decoder"
 )
 
 type InMemoryDatabase struct {
@@ -40,42 +39,28 @@ func (memory *InMemoryDatabase) GetPlaybookMetas() ([]api.PlaybookMeta, error) {
 	return playbookList, nil
 }
 
-func (memory *InMemoryDatabase) Create(json *[]byte) (cacao.Playbook, error) {
-
-	if json == nil {
-		return cacao.Playbook{}, errors.New("empty input")
+func (memory *InMemoryDatabase) Create(playbook cacao.Playbook) (cacao.Playbook, error) {
+	if _, ok := memory.playbooks[playbook.ID]; ok {
+		return cacao.Playbook{}, database.ErrDuplicate
 	}
-	result := decoder.DecodeValidate(*json)
-	if result == nil {
-		return cacao.Playbook{}, errors.New("failed to decode")
-	}
-	_, ok := memory.playbooks[result.ID]
-	if ok {
-		return cacao.Playbook{}, errors.New("playbook already exists")
-	}
-	memory.playbooks[result.ID] = *result
-	return memory.playbooks[result.ID], nil
+	memory.playbooks[playbook.ID] = playbook
+	return playbook, nil
 }
 
 func (memory *InMemoryDatabase) Read(id string) (cacao.Playbook, error) {
 	playbook, ok := memory.playbooks[id]
 	if !ok {
-		return cacao.Playbook{}, errors.New("playbook is not in repository")
+		return cacao.Playbook{}, database.ErrNonExistent
 	}
 	return playbook, nil
 }
 
-func (memory *InMemoryDatabase) Update(id string, json *[]byte) (cacao.Playbook, error) {
-	playbook, err := memory.Read(id)
-	if err != nil {
-		return playbook, err
+func (memory *InMemoryDatabase) Update(id string, playbook cacao.Playbook) (cacao.Playbook, error) {
+	if _, err := memory.Read(id); err != nil {
+		return cacao.Playbook{}, err
 	}
-	updatePlaybook := decoder.DecodeValidate(*json)
-	if updatePlaybook == nil {
-		return cacao.Playbook{}, errors.New("failed to decode")
-	}
-	memory.playbooks[id] = *updatePlaybook
-	return *updatePlaybook, nil
+	memory.playbooks[id] = playbook
+	return playbook, nil
 }
 
 func (memory *InMemoryDatabase) Delete(id string) error {

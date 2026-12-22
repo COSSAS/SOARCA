@@ -182,8 +182,7 @@ func TestPostPlaybook(t *testing.T) {
 		t.Fail()
 		return
 	}
-	pointerDummyObject := []byte(marshalledDummyPlaybook)
-	mockPlaybook.On("Create", &pointerDummyObject).Return(*dummyPlaybook, nil)
+	mockPlaybook.On("Create", *dummyPlaybook).Return(*dummyPlaybook, nil)
 
 	w := httptest.NewRecorder()
 	api_routes.PlaybookRoutes(app, mockController)
@@ -249,8 +248,7 @@ func TestUpdatePlaybook(t *testing.T) {
 		t.Fail()
 		return
 	}
-	pointerDummyObject := []byte(marshalledDummyPlaybook)
-	mockPlaybook.On("Update", dummyPlaybook.ID, &pointerDummyObject).Return(*dummyPlaybook, nil)
+	mockPlaybook.On("Update", dummyPlaybook.ID, *dummyPlaybook).Return(*dummyPlaybook, nil)
 
 	w := httptest.NewRecorder()
 	api_routes.PlaybookRoutes(app, mockController)

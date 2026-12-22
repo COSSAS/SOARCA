@@ -60,6 +60,13 @@ func (playbookAction *PlaybookAction) Execute(metadata execution.Metadata,
 		return cacao.NewVariables(), err
 	}
 
+	err = playbook.Validate()
+	if err != nil {
+		err = fmt.Errorf("could not run playbook %s: %w", step.PlaybookID, err)
+		log.Error(err)
+		return cacao.NewVariables(), err
+	}
+
 	playbook.PlaybookVariables.Merge(variables)
 
 	details, err := decomposer.Execute(playbook)

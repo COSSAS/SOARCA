@@ -21,8 +21,8 @@ func (testInterface *MockPlaybook) GetPlaybooks() ([]cacao.Playbook, error) {
 	return args.Get(0).([]cacao.Playbook), args.Error(1)
 }
 
-func (testInterface *MockPlaybook) Create(jsonData *[]byte) (cacao.Playbook, error) {
-	args := testInterface.Called(jsonData)
+func (testInterface *MockPlaybook) Create(playbook cacao.Playbook) (cacao.Playbook, error) {
+	args := testInterface.Called(playbook)
 	return args.Get(0).(cacao.Playbook), args.Error(1)
 }
 
@@ -31,8 +31,8 @@ func (testInterface *MockPlaybook) Read(id string) (cacao.Playbook, error) {
 	return args.Get(0).(cacao.Playbook), args.Error(1)
 }
 
-func (testInterface *MockPlaybook) Update(id string, jsonData *[]byte) (cacao.Playbook, error) {
-	args := testInterface.Called(id, jsonData)
+func (testInterface *MockPlaybook) Update(id string, playbook cacao.Playbook) (cacao.Playbook, error) {
+	args := testInterface.Called(id, playbook)
 	return args.Get(0).(cacao.Playbook), args.Error(1)
 }
 
