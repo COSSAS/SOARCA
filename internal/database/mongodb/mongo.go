@@ -108,7 +108,7 @@ func (mongocollection *mongoCollection[T]) read(id string) (any, error) {
 	err := mongocollection.Collection.FindOne(context, bson.M{"_id": id}).Decode(&collection)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
-			log.Trace("Can not find object for given findOptions: ", err)
+			log.Trace("Can not find object id: ", id, " for given findOptions: ", err)
 			return nil, database.ErrNonExistent
 		}
 		log.Debug("Error in FindOne operation: ", err)
