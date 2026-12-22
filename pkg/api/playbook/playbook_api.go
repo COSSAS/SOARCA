@@ -186,9 +186,15 @@ func (handler *playbookHandler) UpdatePlaybookByID(g *gin.Context) {
 	}
 	updatedData, err := handler.playbookRepo.Update(id, *playbook)
 	if err != nil {
-		log.Trace("Could not find document for given ")
-		apiError.SendErrorResponse(g, http.StatusBadRequest, "Could not find playbook for given ID", "PUT /playbook/{id}", "")
+		if errors.Is(err, databaseErrors.ErrNonExistent) {
+			log.Trace("Could not find document for given ")
+			apiError.SendErrorResponse(g, http.StatusBadRequest, "Could not find playbook for given ID", "PUT /playbook/{id}", "")
+			return
+		}
+		log.Trace("Internal server error: ", err)
+		apiError.SendErrorResponse(g, http.StatusInternalServerError, "Could not find playbook for given ID", "PUT /playbook/{id}", "")
 		return
+
 	}
 	g.JSON(http.StatusOK, updatedData)
 }
