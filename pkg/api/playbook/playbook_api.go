@@ -119,7 +119,7 @@ func (handler *playbookHandler) SubmitPlaybook(g *gin.Context) {
 	}
 	if err != nil {
 		log.Error("Submit playbook Endpoint has failed: ", err)
-		apiError.SendErrorResponse(g, http.StatusBadRequest, "Could not create playbook", "POST /playbook", "")
+		apiError.SendErrorResponse(g, http.StatusInternalServerError, "An internal server error has occored check logs", "POST /playbook", "")
 		return
 	}
 	g.JSON(http.StatusCreated, playbook)
@@ -192,7 +192,7 @@ func (handler *playbookHandler) UpdatePlaybookByID(g *gin.Context) {
 			return
 		}
 		log.Trace("Internal server error: ", err)
-		apiError.SendErrorResponse(g, http.StatusInternalServerError, "Could not find playbook for given ID", "PUT /playbook/{id}", "")
+		apiError.SendErrorResponse(g, http.StatusInternalServerError, "An internal server error has occored check logs", "PUT /playbook/{id}", "")
 		return
 
 	}
