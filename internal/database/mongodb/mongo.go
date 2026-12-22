@@ -15,7 +15,10 @@ import (
 	options "go.mongodb.org/mongo-driver/mongo/options"
 )
 
-const writeErrorDuplicationCode = 11000
+const (
+	writeErrorDuplicationCode = 11000
+	driverTimeout             = 2 * time.Second
+)
 
 var (
 	cacaoPlayBookRepo *mongoCollection[cacao.Playbook]
@@ -100,7 +103,7 @@ func (mongocollection *mongoCollection[T]) Read(id string) (any, error) {
 
 func (mongocollection *mongoCollection[T]) read(id string) (any, error) {
 	var collection T
-	context, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	context, cancel := context.WithTimeout(context.Background(), driverTimeout)
 	defer cancel()
 	err := mongocollection.Collection.FindOne(context, bson.M{"_id": id}).Decode(&collection)
 	if err != nil {
@@ -130,7 +133,7 @@ func (mongocollection *mongoCollection[T]) Find(query map[string]string, findOps
 	collection := make([]T, 0)
 
 	// needs to do some hacking to get the required generic output format as any does not work.
-	context, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	context, cancel := context.WithTimeout(context.Background(), driverTimeout)
 	defer cancel()
 	cursors, err := mongocollection.Collection.Find(context, bsonQuery, opts.findOptions)
 	if err != nil {
@@ -168,7 +171,7 @@ func (mongocollection *mongoCollection[T]) Create(data interface{}) error {
 		return errors.New("input type for Create function is not in accordance with required type")
 	}
 
-	context, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	context, cancel := context.WithTimeout(context.Background(), driverTimeout)
 	defer cancel()
 	_, err := mongocollection.Collection.InsertOne(context, data)
 
@@ -180,26 +183,23 @@ func (mongocollection *mongoCollection[T]) Create(data interface{}) error {
 	return err
 }
 
-func (mongocollection *mongoCollection[T]) Update(id string, data interface{}) error {
-	_, err := mongocollection.read(id)
-	if err != nil {
-		// return directly with the read error as the document does not exist or a connection error occured
-		return nil
-	}
-	context, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+func (mongocollection *mongoCollection[T]) Update(id string, data any) error {
+	context, cancel := context.WithTimeout(context.Background(), driverTimeout)
 	defer cancel()
-	filter := bson.M{"_id": id}
-	update := bson.M{"$set": data}
-	_, err = mongocollection.Collection.UpdateOne(context, filter, update)
+	result, err := mongocollection.Collection.ReplaceOne(context, bson.M{"_id": id}, data)
 	if err != nil {
 		log.Debug(err)
+		return err
 	}
-	return err
+	if result.MatchedCount == 0 {
+		return database.ErrNonExistent
+	}
+	return nil
 }
 
 func (mongocollection *mongoCollection[T]) Delete(id string) error {
 	log.Trace("Trying to delete object type: ", mongocollection.collectionname, "with id: ", id)
-	context, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	context, cancel := context.WithTimeout(context.Background(), driverTimeout)
 	defer cancel()
 	_, err := mongocollection.Collection.DeleteOne(context, bson.M{"_id": id})
 	if err != nil {
