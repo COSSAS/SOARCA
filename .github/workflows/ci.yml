@@ -69,9 +69,7 @@ jobs:
           docker compose -f "deployments/docker/testing/ssh-kms-test/docker-compose.yml" cp ssh_kms_server:/test deployments/docker/testing/ssh-kms-test
           docker compose -f "deployments/docker/testing/ssh-kms-test/docker-compose.yml" cp ssh_kms_server:/test.pub deployments/docker/testing/ssh-kms-test
       - name: Start docker container for openbao test
-        run: |
-          docker compose -f "deployments/docker/testing/openbao-test/docker-compose.yml" up -d
-          docker compose -f "deployments/docker/testing/openbao-test/docker-compose.yml" wait bootstrap
+        run: docker compose -f "deployments/docker/testing/openbao-test/docker-compose.yml" run --rm bootstrap
       - name: Run tests
         run: |
           make ci-test
