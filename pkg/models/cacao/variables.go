@@ -1,6 +1,8 @@
 package cacao
 
 import (
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -96,8 +98,9 @@ func (variables *Variables) Validate() error {
 	return NewValidationError(checkVariables(*variables))
 }
 
-// ValidVariableValue checks value against a CACAO variable type. Types
-// without a fixed format (string, dictionary, hashes) accept any value.
+// validVariableValue checks the value against the type of the variable. An empty
+// value, a string, a hash without a known algorithm and an unknown type are not
+// checked.
 func validVariableValue(variable Variable) error {
 
 	// All variables may be empty at the start
@@ -106,8 +109,30 @@ func validVariableValue(variable Variable) error {
 	}
 
 	switch variable.Type {
-	case VariableTypeString, VariableTypeDictionary, VariableTypeHash,
-		VariableTypeMd5Has, VariableTypeSha256, VariableTypeHexString:
+	case VariableTypeString, VariableTypeHash:
+		return nil
+	case VariableTypeDictionary:
+		var dictionary map[string]any
+		// null is valid JSON, but leaves the dictionary nil
+		if err := json.Unmarshal([]byte(variable.Value), &dictionary); err != nil || dictionary == nil {
+			return fmt.Errorf("value is not a valid %s", variable.Type)
+		}
+		return nil
+	case VariableTypeHexString:
+		digits, hasPrefix := strings.CutPrefix(variable.Value, "0x")
+		if !hasPrefix || digits == "" || !isHex(digits) {
+			return fmt.Errorf("value is not a valid %s", variable.Type)
+		}
+		return nil
+	case VariableTypeMd5Has:
+		if len(variable.Value) != 32 || !isHex(variable.Value) {
+			return fmt.Errorf("value is not a valid %s", variable.Type)
+		}
+		return nil
+	case VariableTypeSha256:
+		if len(variable.Value) != 64 || !isHex(variable.Value) {
+			return fmt.Errorf("value is not a valid %s", variable.Type)
+		}
 		return nil
 	case VariableTypeBool:
 		_, err := strconv.ParseBool(variable.Value)
@@ -141,6 +166,12 @@ func validVariableValue(variable Variable) error {
 		// Allow open vocab but no checks for that.
 		return nil
 	}
+}
+
+// isHex reports whether value holds whole bytes, so two hex digits for each byte.
+func isHex(value string) bool {
+	_, err := hex.DecodeString(value)
+	return err == nil
 }
 
 func wrapValue(variableType VariableType, err error) error {
