@@ -40,6 +40,8 @@ func (err *ConflictError) Error() string {
 
 func (err *ConflictError) Unwrap() error { return ErrConflict }
 
+// Metadata describes a secret as a whole. Kind, Description and Version are
+// those of the newest version.
 type Metadata struct {
 	Name          string    `json:"name"`
 	Kind          Kind      `json:"kind"`
@@ -50,16 +52,21 @@ type Metadata struct {
 	Modified      time.Time `json:"modified"`
 }
 
-type Secret struct {
-	Metadata
-	Value Value `json:"value"`
+// VersionInfo describes one version of a secret, without its value.
+type VersionInfo struct {
+	Version     int       `json:"version"`
+	Kind        Kind      `json:"kind"`
+	Description string    `json:"description"`
+	Created     time.Time `json:"created"`
+	Deleted     bool      `json:"deleted"`   // soft delete: the value is kept and can be undeleted
+	Destroyed   bool      `json:"destroyed"` // the value is dropped for good
 }
 
-type VersionInfo struct {
-	Version   int       `json:"version"`
-	Created   time.Time `json:"created"`
-	Deleted   bool      `json:"deleted"`
-	Destroyed bool      `json:"destroyed"`
+// Secret is one version of a secret.
+type Secret struct {
+	Name string `json:"name"`
+	VersionInfo
+	Value Value `json:"value"`
 }
 
 // Value holds secret bytes behind a function. fmt prints a function as an

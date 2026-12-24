@@ -27,7 +27,7 @@ func TestValueNeverPrints(t *testing.T) {
 		}
 	}
 
-	out, _ := json.Marshal(Secret{Metadata: Metadata{Name: "db"}, Value: value})
+	out, _ := json.Marshal(Secret{Name: "db", Value: value})
 	if strings.Contains(string(out), testSecret) {
 		t.Errorf("json leaked: %s", out)
 	}

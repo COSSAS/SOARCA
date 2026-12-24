@@ -8,6 +8,8 @@ import (
 	models "soarca/pkg/models/resources/secrets"
 	"soarca/pkg/resources/secrets"
 	"soarca/pkg/resources/secrets/manager"
+
+	"github.com/go-playground/assert/v2"
 )
 
 func TestCreateValidates(t *testing.T) {
@@ -64,4 +66,47 @@ func TestManagerAndReader(t *testing.T) {
 	if _, err := manager.Metadata("missing"); !errors.Is(err, models.ErrNotFound) {
 		t.Fatalf("missing: got %v", err)
 	}
+}
+
+func TestUpdateValidates(t *testing.T) {
+	service := manager.New(memorysecrets.New(0))
+	value := models.NewValue([]byte("hunter2"))
+	_, err := service.Create("db", models.Password, "", value)
+	assert.Equal(t, err, nil)
+
+	_, err = service.Update("db", 1, "certificate", "", value)
+	assert.Equal(t, errors.Is(err, models.ErrInvalid), true)
+	_, err = service.Update("db", 1, models.Password, "", models.Value{})
+	assert.Equal(t, errors.Is(err, models.ErrInvalid), true)
+}
+
+func TestRollback(t *testing.T) {
+	service := manager.New(memorysecrets.New(0))
+	_, err := service.Create("db", models.Password, "old login", models.NewValue([]byte("old")))
+	assert.Equal(t, err, nil)
+	_, err = service.Update("db", 1, models.Token, "new login", models.NewValue([]byte("new")))
+	assert.Equal(t, err, nil)
+
+	_, err = service.Rollback("db", 1, 1)
+	assert.Equal(t, errors.Is(err, models.ErrConflict), true)
+	_, err = service.Rollback("db", 2, 9)
+	assert.Equal(t, errors.Is(err, models.ErrNotFound), true)
+
+	meta, err := service.Rollback("db", 2, 1)
+	assert.Equal(t, err, nil)
+	assert.Equal(t, meta.Version, 3)
+	assert.Equal(t, meta.Kind, models.Password)
+	assert.Equal(t, meta.Description, "old login")
+	value, err := service.GetLatestValue("db")
+	assert.Equal(t, err, nil)
+	assert.Equal(t, string(value.Reveal()), "old")
+
+	// The version that was rolled back is still there.
+	value, err = service.GetValue("db", 2)
+	assert.Equal(t, err, nil)
+	assert.Equal(t, string(value.Reveal()), "new")
+
+	assert.Equal(t, service.DeleteVersion("db", 1), nil)
+	_, err = service.Rollback("db", 3, 1)
+	assert.Equal(t, errors.Is(err, models.ErrDeleted), true)
 }

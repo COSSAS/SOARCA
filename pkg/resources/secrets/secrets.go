@@ -14,10 +14,11 @@ type ISecretsRepository interface {
 	// deleted or destroyed. It never falls back to an older version.
 	Read(name string) (models.Secret, error)
 	ReadVersion(name string, version int) (models.Secret, error)
-	// Create uses Name, Kind, Description and Value; it sets the rest.
+	// Create and Update use Name, Kind, Description and Value; they set the
+	// rest.
 	Create(secret models.Secret) (models.Metadata, error)
 	// Update adds a new version if cas equals the current version.
-	Update(name string, cas int, value models.Value) (models.Metadata, error)
+	Update(cas int, secret models.Secret) (models.Metadata, error)
 	DeleteVersion(name string, version int) error
 	UndeleteVersion(name string, version int) error
 	DestroyVersion(name string, version int) error
@@ -30,7 +31,10 @@ type ISecretsManager interface {
 	Metadata(name string) (models.Metadata, error)
 	Versions(name string) ([]models.VersionInfo, error)
 	Create(name string, kind models.Kind, description string, value models.Value) (models.Metadata, error)
-	Update(name string, cas int, value models.Value) (models.Metadata, error)
+	Update(name string, cas int, kind models.Kind, description string, value models.Value) (models.Metadata, error)
+	// Rollback adds a new version that copies the kind, description and value
+	// of an older one, if cas equals the current version.
+	Rollback(name string, cas int, version int) (models.Metadata, error)
 	DeleteVersion(name string, version int) error
 	UndeleteVersion(name string, version int) error
 	DestroyVersion(name string, version int) error

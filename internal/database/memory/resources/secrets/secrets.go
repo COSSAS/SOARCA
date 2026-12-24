@@ -12,16 +12,10 @@ import (
 // DefaultMaxVersions is used when New gets a value below 1.
 const DefaultMaxVersions = 10
 
-type secretVersion struct {
-	value     secrets.Value
-	created   time.Time
-	deleted   bool // soft delete: the value is kept and can be undeleted
-	destroyed bool // the value is dropped for good
-}
-
 type entry struct {
-	metadata secrets.Metadata // Version is the newest, OldestVersion is versions[0]
-	versions []secretVersion  // versions[i] is version OldestVersion + i
+	created  time.Time
+	modified time.Time
+	versions []secrets.Secret // oldest first, never empty, numbered without gaps
 }
 
 // InMemorySecretsDatabase keeps the newest maxVersions versions of each
@@ -45,7 +39,7 @@ func (database *InMemorySecretsDatabase) List() ([]secrets.Metadata, error) {
 
 	list := make([]secrets.Metadata, 0, len(database.secrets))
 	for _, entry := range database.secrets {
-		list = append(list, entry.metadata)
+		list = append(list, entry.metadata())
 	}
 	slices.SortFunc(list, func(a, b secrets.Metadata) int { return strings.Compare(a.Name, b.Name) })
 	return list, nil
@@ -59,7 +53,7 @@ func (database *InMemorySecretsDatabase) Metadata(name string) (secrets.Metadata
 	if !ok {
 		return secrets.Metadata{}, secrets.ErrNotFound
 	}
-	return entry.metadata, nil
+	return entry.metadata(), nil
 }
 
 func (database *InMemorySecretsDatabase) Versions(name string) ([]secrets.VersionInfo, error) {
@@ -72,12 +66,7 @@ func (database *InMemorySecretsDatabase) Versions(name string) ([]secrets.Versio
 	}
 	infos := make([]secrets.VersionInfo, len(entry.versions))
 	for i, stored := range entry.versions {
-		infos[i] = secrets.VersionInfo{
-			Version:   entry.metadata.OldestVersion + i,
-			Created:   stored.created,
-			Deleted:   stored.deleted,
-			Destroyed: stored.destroyed,
-		}
+		infos[i] = stored.VersionInfo
 	}
 	return infos, nil
 }
@@ -90,7 +79,7 @@ func (database *InMemorySecretsDatabase) Read(name string) (secrets.Secret, erro
 	if !ok {
 		return secrets.Secret{}, secrets.ErrNotFound
 	}
-	return entry.read(entry.metadata.Version)
+	return entry.read(entry.newest().Version)
 }
 
 func (database *InMemorySecretsDatabase) ReadVersion(name string, version int) (secrets.Secret, error) {
@@ -112,52 +101,42 @@ func (database *InMemorySecretsDatabase) Create(secret secrets.Secret) (secrets.
 		return secrets.Metadata{}, secrets.ErrExists
 	}
 	now := time.Now().UTC()
-	metadata := secret.Metadata
-	metadata.Version = 1
-	metadata.OldestVersion = 1
-	metadata.Created = now
-	metadata.Modified = now
-	database.secrets[secret.Name] = &entry{
-		metadata: metadata,
-		versions: []secretVersion{{value: secret.Value, created: now}},
-	}
-	return metadata, nil
+	created := &entry{created: now}
+	created.add(secret, 1, now)
+	database.secrets[secret.Name] = created
+	return created.metadata(), nil
 }
 
-func (database *InMemorySecretsDatabase) Update(name string, cas int, value secrets.Value) (secrets.Metadata, error) {
+func (database *InMemorySecretsDatabase) Update(cas int, secret secrets.Secret) (secrets.Metadata, error) {
 	database.mutex.Lock()
 	defer database.mutex.Unlock()
 
-	entry, ok := database.secrets[name]
+	entry, ok := database.secrets[secret.Name]
 	if !ok {
 		return secrets.Metadata{}, secrets.ErrNotFound
 	}
-	if entry.metadata.Version != cas {
-		return secrets.Metadata{}, &secrets.ConflictError{Current: entry.metadata.Version}
+	if current := entry.newest().Version; current != cas {
+		return secrets.Metadata{}, &secrets.ConflictError{Current: current}
 	}
-	now := time.Now().UTC()
-	entry.versions = append(entry.versions, secretVersion{value: value, created: now})
-	entry.metadata.Version++
-	entry.metadata.Modified = now
+	entry.add(secret, cas+1, time.Now().UTC())
 	if len(entry.versions) > database.maxVersions {
 		// Clear the slot first, or the old value stays reachable through
 		// the backing array.
-		entry.versions[0] = secretVersion{}
+		entry.versions[0] = secrets.Secret{}
 		entry.versions = entry.versions[1:]
-		entry.metadata.OldestVersion++
 	}
-	return entry.metadata, nil
+	return entry.metadata(), nil
 }
 
 func (database *InMemorySecretsDatabase) DeleteVersion(name string, version int) error {
-	return database.change(name, version, func(stored *secretVersion) {
-		stored.deleted = true
+	return database.change(name, version, func(stored *secrets.Secret) {
+		stored.Deleted = true
 	})
 }
 
 func (database *InMemorySecretsDatabase) UndeleteVersion(name string, version int) error {
-	return database.change(name, version, func(stored *secretVersion) {
-		stored.deleted = false
+	return database.change(name, version, func(stored *secrets.Secret) {
+		stored.Deleted = false
 	})
 }
 
@@ -171,9 +150,9 @@ func (database *InMemorySecretsDatabase) DestroyVersion(name string, version int
 	if err != nil {
 		return err
 	}
-	stored.value = secrets.Value{}
-	stored.destroyed = true
-	database.secrets[name].metadata.Modified = time.Now().UTC()
+	stored.Value = secrets.Value{}
+	stored.Destroyed = true
+	database.secrets[name].modified = time.Now().UTC()
 	return nil
 }
 
@@ -189,7 +168,7 @@ func (database *InMemorySecretsDatabase) Delete(name string) error {
 }
 
 // change applies a delete or undelete. A destroyed version cannot change.
-func (database *InMemorySecretsDatabase) change(name string, version int, apply func(*secretVersion)) error {
+func (database *InMemorySecretsDatabase) change(name string, version int, apply func(*secrets.Secret)) error {
 	database.mutex.Lock()
 	defer database.mutex.Unlock()
 
@@ -197,16 +176,16 @@ func (database *InMemorySecretsDatabase) change(name string, version int, apply 
 	if err != nil {
 		return err
 	}
-	if stored.destroyed {
+	if stored.Destroyed {
 		return secrets.ErrDestroyed
 	}
 	apply(stored)
-	database.secrets[name].metadata.Modified = time.Now().UTC()
+	database.secrets[name].modified = time.Now().UTC()
 	return nil
 }
 
 // find returns a stored version. The caller holds the lock.
-func (database *InMemorySecretsDatabase) find(name string, version int) (*secretVersion, error) {
+func (database *InMemorySecretsDatabase) find(name string, version int) (*secrets.Secret, error) {
 	entry, ok := database.secrets[name]
 	if !ok {
 		return nil, secrets.ErrNotFound
@@ -214,8 +193,35 @@ func (database *InMemorySecretsDatabase) find(name string, version int) (*secret
 	return entry.find(version)
 }
 
-func (entry *entry) find(number int) (*secretVersion, error) {
-	index := number - entry.metadata.OldestVersion
+func (entry *entry) newest() secrets.Secret {
+	return entry.versions[len(entry.versions)-1]
+}
+
+func (entry *entry) metadata() secrets.Metadata {
+	newest := entry.newest()
+	return secrets.Metadata{
+		Name:          newest.Name,
+		Kind:          newest.Kind,
+		Description:   newest.Description,
+		Version:       newest.Version,
+		OldestVersion: entry.versions[0].Version,
+		Created:       entry.created,
+		Modified:      entry.modified,
+	}
+}
+
+// add stores secret as the newest version.
+func (entry *entry) add(secret secrets.Secret, version int, now time.Time) {
+	secret.Version = version
+	secret.Created = now
+	secret.Deleted = false
+	secret.Destroyed = false
+	entry.versions = append(entry.versions, secret)
+	entry.modified = now
+}
+
+func (entry *entry) find(number int) (*secrets.Secret, error) {
+	index := number - entry.versions[0].Version
 	if index < 0 || index >= len(entry.versions) {
 		return nil, secrets.ErrNotFound
 	}
@@ -227,10 +233,10 @@ func (entry *entry) read(number int) (secrets.Secret, error) {
 	switch {
 	case err != nil:
 		return secrets.Secret{}, err
-	case stored.destroyed:
+	case stored.Destroyed:
 		return secrets.Secret{}, secrets.ErrDestroyed
-	case stored.deleted:
+	case stored.Deleted:
 		return secrets.Secret{}, secrets.ErrDeleted
 	}
-	return secrets.Secret{Metadata: entry.metadata, Value: stored.value}, nil
+	return *stored, nil
 }
