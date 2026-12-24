@@ -204,3 +204,63 @@ func TestInsertIntoEmptyMap(t *testing.T) {
 
 	playbook.PlaybookVariables.Merge(vars)
 }
+
+func TestVariablesValidateValues(t *testing.T) {
+	tests := []struct {
+		variableType VariableType
+		valid        []string
+		invalid      []string
+	}{
+		{VariableTypeBool, []string{"true", "false"}, []string{"yes", "2"}},
+		{VariableTypeDictionary, []string{`{"a":"fun"}`, `{}`}, []string{"not json", `["a"]`, `"a"`, "null"}},
+		{VariableTypeFloat, []string{"3.14159265", "-1.5", "1e3", "42"}, []string{"abc", "1,5"}},
+		{VariableTypeHexString, []string{"0xFCA1", "0xfca1"}, []string{"FCA1", "0x", "0xFCA", "0xzz"}},
+		{VariableTypeInt, []string{"123", "-123", "0"}, []string{"abc", "1.0", "0x10", " 1"}},
+		{VariableTypeIpv4Address, []string{"127.0.0.1"}, []string{"256.0.0.1", "10.0.0", "2001:db8::1", "example.com"}},
+		{VariableTypeIpv6Address, []string{"2001:db8::1", "::1"}, []string{"2001:db8::g", "10.0.0.1"}},
+		{VariableTypeLong, []string{"-2147483647", "9223372036854775807"}, []string{"abc", "9223372036854775808"}},
+		{VariableTypeMacAddress, []string{"bc:d0:74:7a:3a:31", "bc-d0-74-7a-3a-31"}, []string{"bc:d0:74:7a:3a", "zz:d0:74:7a:3a:31"}},
+		{VariableTypeHash, []string{"9e107d9d372bb6826bd81d3542a419d6"}, nil},
+		{VariableTypeMd5Has, []string{"9e107d9d372bb6826bd81d3542a419d6"}, []string{"abc", "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592", "ze107d9d372bb6826bd81d3542a419d6"}},
+		{VariableTypeSha256, []string{"d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592"}, []string{"abc", "9e107d9d372bb6826bd81d3542a419d6", "z7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592"}},
+		{VariableTypeString, []string{"some text"}, nil},
+		{VariableTypeUri, []string{"http://www.example.com/", "https://example.com/a?b=c", "urn:isbn:0451450523"}, []string{"example.com", "http://exa mple.com"}},
+		{VariableTypeUuid, []string{"ded7157d-ba68-48c5-a093-b6c7b6bafd5f"}, []string{"abc", "ded7157d-ba68-48c5-a093-b6c7b6bafd5g"}},
+		{"custom-type", []string{"anything"}, nil},
+	}
+
+	validate := func(variableType VariableType, value string) error {
+		variables := NewVariables(Variable{Name: "__var0__", Type: variableType, Value: value})
+		return variables.Validate()
+	}
+
+	for _, test := range tests {
+		// A variable of any type may be empty
+		for _, value := range append(test.valid, "") {
+			t.Run(string(test.variableType)+" accepts "+value, func(t *testing.T) {
+				assert.Equal(t, validate(test.variableType, value), nil)
+			})
+		}
+		for _, value := range test.invalid {
+			t.Run(string(test.variableType)+" refuses "+value, func(t *testing.T) {
+				assert.NotEqual(t, validate(test.variableType, value), nil)
+			})
+		}
+	}
+}
+
+func TestVariablesValidateReturnsOnlyInvalid(t *testing.T) {
+	variables := NewVariables(
+		Variable{Name: "__var0__", Type: VariableTypeString, Value: "GO"},
+		Variable{Name: "__var1__", Type: VariableTypeInt, Value: "COOL"},
+		Variable{Name: "__var2__", Type: VariableTypeBool, Value: "maybe"},
+	)
+	assert.Equal(t, violationsOf(t, variables.Validate()), []Violation{
+		{Path: "/__var1__/value", Message: "value is not a valid integer"},
+		{Path: "/__var2__/value", Message: "value is not a valid bool"},
+	})
+
+	variables.InsertOrReplace(Variable{Name: "__var1__", Type: VariableTypeInt, Value: "1"})
+	variables.InsertOrReplace(Variable{Name: "__var2__", Type: VariableTypeBool, Value: "true"})
+	assert.Equal(t, variables.Validate(), nil)
+}

@@ -130,6 +130,11 @@ func (manualController *InteractionController) PostContinue(response manual.Inte
 		return err
 	}
 
+	response.OutArgsVariables = assignValues(pendingEntry.CommandInfo.OutArgsVariables, response.OutArgsVariables)
+	if err := response.OutArgsVariables.Validate(); err != nil {
+		return err
+	}
+
 	//Then put outArgs back into manualCapabilityChannel
 	// Copy result and conversion back to interactionResponse format
 	log.Trace("pushing assigned variables in manual capability channel")
@@ -232,6 +237,18 @@ func (manualController *InteractionController) removeInteractionFromPending(comm
 		delete(manualController.InteractionStorage, commandMetadata.ExecutionId.String())
 	}
 	return nil
+}
+
+// assignValues returns the pending variables that are in the response, with the
+// value of the response. Every other property stays as the playbook defines it.
+func assignValues(pending cacao.Variables, response cacao.Variables) cacao.Variables {
+	assigned := cacao.NewVariables()
+	for name, variable := range response {
+		updated := pending[name]
+		updated.Value = variable.Value
+		assigned[name] = updated
+	}
+	return assigned
 }
 
 func (manualController *InteractionController) validateMatchingOutArgs(pendingEntry manual.InteractionStorageEntry, responseOutArgs cacao.Variables) ([]string, error) {

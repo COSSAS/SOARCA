@@ -198,4 +198,4 @@ Generic execution information
 
 ##### Error
 400/BAD REQUEST with payload:
-General error
+General error, 422/UNPROCESSABLE ENTITY if a value does not match the type the playbook gives the variable, with the same payload as an [invalid playbook](/docs/core-components/api-design/#invalid-playbook). The command stays pending, so a corrected response can be sent.

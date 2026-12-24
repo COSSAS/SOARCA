@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"soarca/pkg/core/decomposer"
+	"soarca/pkg/models/api"
 	"soarca/pkg/models/cacao"
 	"soarca/test/unittest/mocks/mock_decomposer"
 	"soarca/test/unittest/mocks/mock_playbook_database"
@@ -306,4 +307,43 @@ func TestPlaybookByIdVariableIsNotExternal(t *testing.T) {
 	assert.Equal(t, expectedError, resultNotExternal["message"].(string))
 
 	mock_decomposer.AssertExpectations(t)
+}
+
+func TestPlaybookByIdInvalidVariableValues(t *testing.T) {
+	byteValue, err := os.ReadFile("../playbook.json")
+	assert.Equal(t, err, nil)
+	playbook := cacao.Decode(byteValue)
+	playbook.PlaybookVariables.Merge(cacao.NewVariables(
+		cacao.Variable{Name: "__enabled__", Type: cacao.VariableTypeBool, External: true},
+		cacao.Variable{Name: "__port__", Type: cacao.VariableTypeInt, External: true},
+	))
+
+	mock_controller := new(mock_decomposer_controller.Mock_Controller)
+	mock_database := new(mock_playbook_database.MockPlaybook)
+	mock_database_controller := new(mock_database_controller.Mock_Controller)
+	mock_database_controller.On("GetDatabaseInstance").Return(mock_database)
+	mock_database.On("Read", "1").Return(*playbook, nil)
+
+	app := gin.New()
+	api_routes.TriggerRoutes(app, trigger_handler.NewTriggerHandler(mock_controller, mock_database_controller))
+
+	body, err := json.Marshal(cacao.NewVariables(
+		cacao.Variable{Name: "__enabled__", Type: cacao.VariableTypeBool, Value: "maybe"},
+		cacao.Variable{Name: "__port__", Type: cacao.VariableTypeInt, Value: "abc"},
+	))
+	assert.Equal(t, err, nil)
+	request, err := http.NewRequest("POST", "/trigger/playbook/1", bytes.NewReader(body))
+	assert.Equal(t, err, nil)
+	recorder := httptest.NewRecorder()
+	app.ServeHTTP(recorder, request)
+
+	var result api.Error
+	assert.Equal(t, json.Unmarshal(recorder.Body.Bytes(), &result), nil)
+	assert.Equal(t, recorder.Code, http.StatusUnprocessableEntity)
+	assert.Equal(t, result.Details, []api.ErrorDetail{
+		{Path: "/__enabled__/value", Message: "value is not a valid bool"},
+		{Path: "/__port__/value", Message: "value is not a valid integer"},
+	})
+	// The playbook must not have been started.
+	mock_controller.AssertNotCalled(t, "NewDecomposer")
 }

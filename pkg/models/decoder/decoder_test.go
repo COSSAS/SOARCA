@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"soarca/pkg/models/cacao"
 	"testing"
 	"time"
 
@@ -23,9 +24,6 @@ func getTime(data string) time.Time {
 }
 
 func TestCacaoDecode(t *testing.T) {
-	// p := cacao.Playbook{}
-	// fmt.Println(p)
-
 	jsonFile, err := os.Open(PB_PATH + "playbook.json")
 	if err != nil {
 		fmt.Println(err)
@@ -46,14 +44,6 @@ func TestCacaoDecode(t *testing.T) {
 
 	var workflow = DecodeValidate(byteValue)
 
-	// fmt.Println(workflow)
-
-	// for _, w := range workflow.Workflow {
-	// 	fmt.Println(w.ID)
-	// 	for _, c := range w.Commands {
-	// 		fmt.Println(c.Type)
-	// 	}
-	// }
 	assert.Equal(t, workflow.ID, "playbook--61a6c41e-6efc-4516-a242-dfbc5c89d562")
 	assert.Equal(t, workflow.Type, "playbook")
 	assert.Equal(t, workflow.SpecVersion, "cacao-2.0")
@@ -141,7 +131,7 @@ func TestCacaoDecode(t *testing.T) {
 
 	// Assert the variables are mapped correctly on the playbook level
 	assert.Equal(t, workflow.PlaybookVariables["__var1__"].Name, "__var1__")
-	assert.Equal(t, workflow.PlaybookVariables["__var1__"].Type, "string")
+	assert.Equal(t, workflow.PlaybookVariables["__var1__"].Type, cacao.VariableTypeString)
 	assert.Equal(t, workflow.PlaybookVariables["__var1__"].Description, "Some nice description")
 	assert.Equal(t, workflow.PlaybookVariables["__var1__"].Value, "A random string")
 	assert.Equal(t, workflow.PlaybookVariables["__var1__"].Constant, false)
@@ -149,7 +139,7 @@ func TestCacaoDecode(t *testing.T) {
 
 	// Assert the variables are mapped correctly on the step level
 	assert.Equal(t, workflow.Workflow["action--9fcc5c3b-0b70-4d73-b922-cf5491dcd1a4"].StepVariables["__bia_address__"].Name, "__bia_address__")
-	assert.Equal(t, workflow.Workflow["action--9fcc5c3b-0b70-4d73-b922-cf5491dcd1a4"].StepVariables["__bia_address__"].Type, "ipv4-addr")
+	assert.Equal(t, workflow.Workflow["action--9fcc5c3b-0b70-4d73-b922-cf5491dcd1a4"].StepVariables["__bia_address__"].Type, cacao.VariableTypeIpv4Address)
 	assert.Equal(t, workflow.Workflow["action--9fcc5c3b-0b70-4d73-b922-cf5491dcd1a4"].StepVariables["__bia_address__"].Description, "Bia address")
 	assert.Equal(t, workflow.Workflow["action--9fcc5c3b-0b70-4d73-b922-cf5491dcd1a4"].StepVariables["__bia_address__"].Value, "192.168.0.1")
 	assert.Equal(t, workflow.Workflow["action--9fcc5c3b-0b70-4d73-b922-cf5491dcd1a4"].StepVariables["__bia_address__"].Constant, true)

@@ -359,6 +359,37 @@ func TestPostContinueFailOnNonexistingVariable(t *testing.T) {
 	assert.Equal(t, err, expectedErr)
 }
 
+func TestPostContinueChecksValueAgainstPendingType(t *testing.T) {
+	interaction := New([]IInteractionIntegrationNotifier{})
+	pending := cacao.Variable{Type: cacao.VariableTypeInt, Name: "__port__", Description: "port to block"}
+	command := testInteractionCommand
+	command.OutArgsVariables = cacao.NewVariables(pending)
+	// Buffered, so PostContinue does not wait for a reader
+	channel := make(chan manualModel.InteractionResponse, 1)
+	assert.Equal(t, interaction.registerPendingInteraction(command, channel), nil)
+
+	respond := func(value string) error {
+		return interaction.PostContinue(manualModel.InteractionResponse{
+			Metadata: testMetadata,
+			OutArgsVariables: cacao.NewVariables(
+				cacao.Variable{Type: cacao.VariableTypeString, Name: "__port__", Value: value}),
+		})
+	}
+
+	var invalid *cacao.ValidationError
+	assert.Equal(t, errors.As(respond("abc"), &invalid), true)
+	assert.Equal(t, invalid.Violations, []cacao.Violation{
+		{Path: "/__port__/value", Message: "value is not a valid integer"},
+	})
+	assert.Equal(t, len(channel), 0)
+
+	// The command is still pending, and only the value is taken from the response
+	assert.Equal(t, respond("443"), nil)
+	expected := pending
+	expected.Value = "443"
+	assert.Equal(t, (<-channel).OutArgsVariables, cacao.NewVariables(expected))
+}
+
 func TestRegisterRetrieveNewExecutionNewPendingInteraction(t *testing.T) {
 	interaction := New([]IInteractionIntegrationNotifier{})
 	testChan := make(chan manualModel.InteractionResponse)

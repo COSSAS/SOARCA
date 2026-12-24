@@ -359,6 +359,12 @@
                         "schema": {
                             "$ref": "#/definitions/api.Error"
                         }
+                    },
+                    "422": {
+                        "description": "variables are not valid, details lists why",
+                        "schema": {
+                            "$ref": "#/definitions/api.Error"
+                        }
                     }
                 }
             }
@@ -1091,7 +1097,7 @@
                         }
                     },
                     "422": {
-                        "description": "playbook is not valid, details lists why",
+                        "description": "playbook or variables are not valid, details lists why",
                         "schema": {
                             "$ref": "#/definitions/api.Error"
                         }
@@ -2219,7 +2225,11 @@
                 },
                 "type": {
                     "description": "Type of the variable should be OASIS  variable-type-ov",
-                    "type": "string",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/cacao.VariableType"
+                        }
+                    ],
                     "example": "string"
                 },
                 "value": {
@@ -2228,6 +2238,43 @@
                     "example": "this is a value"
                 }
             }
+        },
+        "cacao.VariableType": {
+            "type": "string",
+            "enum": [
+                "bool",
+                "dictionary",
+                "float",
+                "hexstring",
+                "integer",
+                "ipv4-addr",
+                "ipv6-addr",
+                "long",
+                "mac-addr",
+                "hash",
+                "md5-hash",
+                "sha256-hash",
+                "string",
+                "uri",
+                "uuid"
+            ],
+            "x-enum-varnames": [
+                "VariableTypeBool",
+                "VariableTypeDictionary",
+                "VariableTypeFloat",
+                "VariableTypeHexString",
+                "VariableTypeInt",
+                "VariableTypeIpv4Address",
+                "VariableTypeIpv6Address",
+                "VariableTypeLong",
+                "VariableTypeMacAddress",
+                "VariableTypeHash",
+                "VariableTypeMd5Has",
+                "VariableTypeSha256",
+                "VariableTypeString",
+                "VariableTypeUri",
+                "VariableTypeUuid"
+            ]
         },
         "cacao.Variables": {
             "type": "object",

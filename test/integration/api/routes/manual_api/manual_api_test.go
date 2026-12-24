@@ -19,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/assert/v2"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/mock"
 )
 
 func TestGetPendingCommandsCalled(t *testing.T) {
@@ -201,4 +202,35 @@ func TestPostContinueFailsOnNonMatchingOutArgNames(t *testing.T) {
 	assert.Equal(t, 400, recorder.Code)
 	mock_interaction_storage.AssertExpectations(t)
 	assert.Equal(t, true, strings.Contains(recorder.Body.String(), expectedErr.Error()))
+}
+
+func TestPostContinueInvalidVariableValue(t *testing.T) {
+	mock_interaction_storage := mock_interaction_storage.MockInteractionStorage{}
+	mock_interaction_storage.On("PostContinue", mock.Anything).
+		Return(cacao.NewValidationError([]cacao.Violation{{Path: "/__port__/value", Message: "value is not a valid integer"}}))
+
+	app := gin.New()
+	api_routes.ManualRoutes(app, manual_api.NewManualHandler(&mock_interaction_storage))
+
+	body, err := json.Marshal(apiModel.ManualOutArgsUpdatePayload{
+		Type:           "manual-step-response",
+		ExecutionId:    "50b6d52c-6efc-4516-a242-dfbc5c89d421",
+		StepId:         "61a4d52c-6efc-4516-a242-dfbc5c89d312",
+		PlaybookId:     "21a4d52c-6efc-4516-a242-dfbc5c89d312",
+		ResponseStatus: "success",
+		ResponseOutArgs: cacao.NewVariables(
+			cacao.Variable{Type: cacao.VariableTypeInt, Name: "__port__", Value: "abc"}),
+	})
+	assert.Equal(t, err, nil)
+	request, err := http.NewRequest("POST", "/manual/continue", bytes.NewReader(body))
+	assert.Equal(t, err, nil)
+	recorder := httptest.NewRecorder()
+	app.ServeHTTP(recorder, request)
+
+	var result apiModel.Error
+	assert.Equal(t, json.Unmarshal(recorder.Body.Bytes(), &result), nil)
+	assert.Equal(t, recorder.Code, http.StatusUnprocessableEntity)
+	assert.Equal(t, result.Details, []apiModel.ErrorDetail{
+		{Path: "/response_out_args/__port__/value", Message: "value is not a valid integer"},
+	})
 }

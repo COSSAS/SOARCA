@@ -60,7 +60,7 @@ responses: 400/Bad request
 ```
 
 #### Invalid playbook
-Every call that sends a playbook validates it first: the CACAO JSON schema, the workflow (missing steps, loops, invalid contact emails) and the timestamps (`created` and `modified` set, `valid_until` not before `valid_from`). A stored playbook goes through the workflow and timestamp checks again before it runs. The result is the same with and without MongoDB. A playbook that fails gives a 422 status with a `details` list. `path` is a JSON pointer to the property that failed. It is left out when the problem is the playbook as a whole.
+Every call that sends a playbook validates it first: the CACAO JSON schema, the workflow (missing steps, loops, invalid contact emails), the timestamps (`created` and `modified` set, `valid_until` not before `valid_from`) and the variables (a value must match its type, an empty value is always allowed). A stored playbook goes through the workflow, timestamp and variable checks again before it runs. The result is the same with and without MongoDB. A playbook that fails gives a 422 status with a `details` list. `path` is a JSON pointer to the property that failed. It is left out when the problem is the playbook as a whole.
 
 responses: 422/Unprocessable entity
 
@@ -68,7 +68,7 @@ responses: 422/Unprocessable entity
 @startjson
 {
     "status": 422,
-    "message": "Playbook is not valid",
+    "message": "Validation failed",
     "original-call": "POST /playbook",
     "downstream-call" : "",
     "details": [
@@ -332,7 +332,7 @@ Will return 200/OK when finished with playbook playbook.
 ```
 
 ##### Error
-400/BAD REQUEST general error on error, 422/UNPROCESSABLE ENTITY if the stored [playbook is not valid](#invalid-playbook)
+400/BAD REQUEST general error on error, 422/UNPROCESSABLE ENTITY if the stored [playbook is not valid](#invalid-playbook) or a provided variable has a value that does not match its type. For a provided variable, `path` points into the request body, for example `/__port__/value`
 
 ---
 

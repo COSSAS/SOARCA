@@ -14,7 +14,7 @@ type Violation struct {
 	Message string `json:"message"`
 }
 
-// ValidationError is returned for a playbook that is not valid.
+// ValidationError is returned for a playbook or variables that are not valid.
 type ValidationError struct {
 	Violations []Violation
 }
@@ -35,7 +35,7 @@ func NewValidationError(violations []Violation) error {
 }
 
 func (validation *ValidationError) Error() string {
-	return fmt.Sprintf("playbook is not valid: %v", validation.Violations)
+	return fmt.Sprintf("validation failed: %v", validation.Violations)
 }
 
 // JsonPointer builds an RFC 6901 pointer from path tokens.
