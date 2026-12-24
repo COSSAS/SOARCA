@@ -6,11 +6,10 @@ A local [OpenBao](https://openbao.org/) that comes up configured for SOARCA, for
 
 ```bash
 cd deployments/docker/testing/openbao-test
-docker compose up -d
-docker compose wait bootstrap        # returns 0 once OpenBao is configured for SOARCA
+docker compose run --rm bootstrap    # starts OpenBao and configures it for SOARCA
 ```
 
-If `wait` returns anything but 0, `docker compose logs bootstrap` shows the step that failed.
+The command returns 0 once OpenBao is ready. If it fails, its output shows the step that went wrong.
 
 SOARCA itself can't use OpenBao yet; that comes with [#449](https://github.com/COSSAS/SOARCA/issues/449).
 
@@ -53,3 +52,5 @@ With `soarca-full-test-role` and `soarca-full-test-secret`, `metadata` also has 
 - **A restart wipes everything.** OpenBao keeps its data in memory. Run `docker compose up -d` again to configure it after a restart.
 - **Changing a policy or role.** Edit the file and run `docker compose up -d`. The bootstrap can be repeated and leaves stored secrets alone.
 - **Another registry.** Set `OPENBAO_IMAGE` in a `.env` file next to `docker-compose.yml`, for example to `ghcr.io/openbao/openbao`.
+- **A restart wipes everything.** OpenBao keeps its data in memory. Run `docker compose run --rm bootstrap` again to configure it after a restart.
+- **Changing a policy or role.** Edit the file and run `docker compose run --rm bootstrap`. The bootstrap can be repeated and leaves stored secrets alone.
