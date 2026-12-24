@@ -92,11 +92,7 @@ func (manager *Secrets) Delete(name string) error {
 }
 
 func newSecret(name string, kind models.Kind, description string, value models.Value) models.Secret {
-	return models.Secret{
-		Name:        name,
-		VersionInfo: models.VersionInfo{Kind: kind, Description: description},
-		Value:       value,
-	}
+	return models.Secret{Name: name, Kind: kind, Description: description, Value: value}
 }
 
 func validate(kind models.Kind, value models.Value) error {

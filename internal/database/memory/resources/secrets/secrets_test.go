@@ -13,7 +13,8 @@ import (
 func newSecret(name string, value string) secrets.Secret {
 	return secrets.Secret{
 		Name:        name,
-		VersionInfo: secrets.VersionInfo{Kind: secrets.Password, Description: "about " + value},
+		Kind:        secrets.Password,
+		Description: "about " + value,
 		Value:       secrets.NewValue([]byte(value)),
 	}
 }
