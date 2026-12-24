@@ -359,6 +359,12 @@
                         "schema": {
                             "$ref": "#/definitions/api.Error"
                         }
+                    },
+                    "422": {
+                        "description": "variables are not valid, details lists why",
+                        "schema": {
+                            "$ref": "#/definitions/api.Error"
+                        }
                     }
                 }
             }

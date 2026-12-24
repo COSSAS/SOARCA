@@ -11,6 +11,7 @@ import (
 	"soarca/internal/logger"
 	"soarca/pkg/core/capability/manual/interaction"
 	"soarca/pkg/models/api"
+	"soarca/pkg/models/cacao"
 	"soarca/pkg/models/execution"
 	"soarca/pkg/models/manual"
 
@@ -145,6 +146,7 @@ func (manualHandler *ManualHandler) GetPendingCommand(g *gin.Context) {
 //	@failure		400		{object}	api.Error
 //	@failure		401	{object}	api.Error
 //	@failure		403	{object}	api.Error
+//	@failure		422	{object}	api.Error	"variables are not valid, details lists why"
 //	@Security		BearerAuth
 //	@Router			/manual/continue [POST]
 func (manualHandler *ManualHandler) PostContinue(g *gin.Context) {
@@ -175,6 +177,16 @@ func (manualHandler *ManualHandler) PostContinue(g *gin.Context) {
 	}
 
 	err = manualHandler.interactionCapability.PostContinue(interactionResponse)
+	var invalid *cacao.ValidationError
+	if errors.As(err, &invalid) {
+		// The variables are not the whole request, so point to where they are
+		for index := range invalid.Violations {
+			invalid.Violations[index].Path = "/response_out_args" + invalid.Violations[index].Path
+		}
+		log.Error("refused manual response: ", err)
+		apiError.SendValidationErrorResponse(g, err, "POST /manual/continue")
+		return
+	}
 	if err != nil {
 		log.Error(err)
 		code := http.StatusBadRequest

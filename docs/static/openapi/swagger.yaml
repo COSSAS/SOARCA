@@ -1096,6 +1096,10 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/api.Error'
+        "422":
+          description: variables are not valid, details lists why
+          schema:
+            $ref: '#/definitions/api.Error'
       security:
       - BearerAuth: []
       summary: updates the value of a variable according to the manual interaction
