@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -28,7 +29,42 @@ var (
 	ErrDeleted = errors.New("secret version deleted")
 	// ErrDestroyed means the version existed but its value is gone.
 	ErrDestroyed = errors.New("secret version destroyed")
+	// ErrUnsupported means the backend does not allow the operation.
+	ErrUnsupported = errors.New("operation not supported by the secret backend")
+	// ErrUnavailable means the backend cannot be reached.
+	ErrUnavailable = errors.New("secret backend unavailable")
 )
+
+type Operation string
+
+const (
+	OperationList            Operation = "list"   // List
+	OperationGet             Operation = "get"    // Metadata, Versions
+	OperationRead            Operation = "read"   // GetLatestValue, GetValue, and Rollback
+	OperationCreate          Operation = "create" // Create
+	OperationUpdate          Operation = "update" // Update, and Rollback
+	OperationDeleteVersion   Operation = "delete_version"
+	OperationUndeleteVersion Operation = "undelete_version"
+	OperationDestroyVersion  Operation = "destroy_version"
+	OperationDelete          Operation = "delete"
+)
+
+// AllOperations lists every operation, for a backend that supports them all.
+var AllOperations = []Operation{
+	OperationList, OperationGet, OperationRead, OperationCreate, OperationUpdate,
+	OperationDeleteVersion, OperationUndeleteVersion, OperationDestroyVersion, OperationDelete,
+}
+
+// Capabilities describes a backend and what it allows SOARCA to do.
+type Capabilities struct {
+	Backend    string      `json:"backend"`
+	Production bool        `json:"production"`
+	Operations []Operation `json:"operations"`
+}
+
+func (capabilities Capabilities) Supports(operation Operation) bool {
+	return slices.Contains(capabilities.Operations, operation)
+}
 
 // ConflictError is returned when a write names a version that is not the
 // current one. errors.Is(err, ErrConflict) matches it.
@@ -41,7 +77,8 @@ func (err *ConflictError) Error() string {
 func (err *ConflictError) Unwrap() error { return ErrConflict }
 
 // Metadata describes a secret as a whole. Kind, Description and Version are
-// those of the newest version.
+// those of the newest version; Kind and Description are empty while it is
+// deleted or destroyed.
 type Metadata struct {
 	Name          string    `json:"name"`
 	Kind          Kind      `json:"kind"`
@@ -52,7 +89,9 @@ type Metadata struct {
 	Modified      time.Time `json:"modified"`
 }
 
-// VersionInfo describes one version of a secret, without its value.
+// VersionInfo describes one version of a secret, without its value. Kind and
+// Description are stored with the value, so they are empty while the version
+// is deleted or destroyed.
 type VersionInfo struct {
 	Version     int       `json:"version"`
 	Kind        Kind      `json:"kind"`

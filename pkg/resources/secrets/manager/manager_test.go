@@ -110,3 +110,45 @@ func TestRollback(t *testing.T) {
 	_, err = service.Rollback("db", 3, 1)
 	assert.Equal(t, errors.Is(err, models.ErrDeleted), true)
 }
+
+func TestCreateRejectsValuesThatAreNotUtf8(t *testing.T) {
+	service := manager.New(memorysecrets.New(0))
+	_, err := service.Create("db", models.Password, "", models.NewValue([]byte{0xff, 0xfe}))
+	assert.Equal(t, errors.Is(err, models.ErrInvalid), true)
+}
+
+// limited is a backend that allows only some operations, like an OpenBao
+// token with a narrow policy.
+type limited struct {
+	secrets.ISecretsRepository
+	operations []models.Operation
+	err        error
+}
+
+func (repository limited) Capabilities() (models.Capabilities, error) {
+	return models.Capabilities{Operations: repository.operations}, repository.err
+}
+
+func TestManagerRefusesUnsupportedOperations(t *testing.T) {
+	backend := memorysecrets.New(0)
+	_, err := backend.Create(models.Secret{Name: "db", VersionInfo: models.VersionInfo{Kind: models.Password}, Value: models.NewValue([]byte("x"))})
+	assert.Equal(t, err, nil)
+	service := manager.New(limited{ISecretsRepository: backend, operations: []models.Operation{models.OperationList, models.OperationRead}})
+
+	_, err = service.List()
+	assert.Equal(t, err, nil)
+	_, err = service.GetLatestValue("db")
+	assert.Equal(t, err, nil)
+
+	_, err = service.Create("other", models.Password, "", models.NewValue([]byte("x")))
+	assert.Equal(t, errors.Is(err, models.ErrUnsupported), true)
+	_, err = service.Rollback("db", 1, 1) // needs update as well as read
+	assert.Equal(t, errors.Is(err, models.ErrUnsupported), true)
+	assert.Equal(t, errors.Is(service.DestroyVersion("db", 1), models.ErrUnsupported), true)
+}
+
+func TestManagerReportsAnUnavailableBackend(t *testing.T) {
+	service := manager.New(limited{ISecretsRepository: memorysecrets.New(0), err: models.ErrUnavailable})
+	_, err := service.GetLatestValue("db")
+	assert.Equal(t, errors.Is(err, models.ErrUnavailable), true)
+}
