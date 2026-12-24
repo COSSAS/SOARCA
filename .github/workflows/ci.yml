@@ -2,7 +2,7 @@ name: Ci
 
 on:
   pull_request:
-    branches: [ master, development ]
+    branches: [master, development]
 
 jobs:
   build:
@@ -17,7 +17,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install swaggo
-        run:  go install github.com/swaggo/swag/cmd/swag@latest 
+        run: go install github.com/swaggo/swag/cmd/swag@latest
 
       - name: Build with make
         run: make build
@@ -35,7 +35,7 @@ jobs:
       - name: Make repo safe
         run: git config --global --add safe.directory /__w/SOARCA/SOARCA
       - name: Install swaggo
-        run:  go install github.com/swaggo/swag/cmd/swag@latest 
+        run: go install github.com/swaggo/swag/cmd/swag@latest
       - name: lint
         run: |
           ls -la
@@ -53,11 +53,11 @@ jobs:
       - name: setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.23.4' #
+          go-version-file: go.mod
       - name: Make repo safe
         run: git config --global --add safe.directory /__w/SOARCA/SOARCA
       - name: Install swaggo
-        run:  go install github.com/swaggo/swag/cmd/swag@latest  
+        run: go install github.com/swaggo/swag/cmd/swag@latest
         timeout-minutes: 12
       - name: Start docker container for http test
         run: docker compose -f "deployments/docker/testing/httpbin-test/docker-compose.yml" up -d --build
@@ -68,7 +68,8 @@ jobs:
           docker compose -f "deployments/docker/testing/ssh-kms-test/docker-compose.yml" up -d --build
           docker compose -f "deployments/docker/testing/ssh-kms-test/docker-compose.yml" cp ssh_kms_server:/test deployments/docker/testing/ssh-kms-test
           docker compose -f "deployments/docker/testing/ssh-kms-test/docker-compose.yml" cp ssh_kms_server:/test.pub deployments/docker/testing/ssh-kms-test
+      - name: Start docker container for openbao test
+        run: docker compose -f "deployments/docker/testing/openbao-test/docker-compose.yml" run --rm bootstrap
       - name: Run tests
         run: |
           make ci-test
-

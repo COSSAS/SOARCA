@@ -1,0 +1,38 @@
+# A preconfigured OpenBao for testing SOARCA's secret backend.
+#
+#   docker compose up -d      start OpenBao and run bootstrap.sh
+#   docker compose down       stop it; everything stored in it is gone
+#
+# This is OpenBao's development server: in memory, unsealed and without TLS.
+# Every credential below is a fixed test value, and the port only listens on
+# 127.0.0.1. Never use this setup outside a development machine.
+
+services:
+  openbao:
+    image: &image ${OPENBAO_IMAGE:-quay.io/openbao/openbao}:${OPENBAO_TAG:-2.7.4}
+    environment:
+      BAO_DEV_ROOT_TOKEN_ID: soarca-test-root
+      BAO_ADDR: http://127.0.0.1:8200
+    ports:
+      - 127.0.0.1:8200:8200
+    healthcheck:
+      test: ["CMD", "bao", "status"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  # Configures OpenBao for SOARCA and exits. The server forgets everything on
+  # a restart; run this again afterwards.
+  bootstrap:
+    image: *image
+    environment:
+      BAO_ADDR: http://openbao:8200
+      BAO_TOKEN: soarca-test-root
+    volumes:
+      - .:/openbao-test:ro
+    working_dir: /openbao-test
+    entrypoint: ["/bin/sh", "bootstrap.sh"]
+    depends_on:
+      openbao:
+        condition: service_healthy
+    restart: "no"
