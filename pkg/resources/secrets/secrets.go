@@ -22,6 +22,8 @@ type ISecretsRepository interface {
 	DeleteVersion(name string, version int) error
 	UndeleteVersion(name string, version int) error
 	DestroyVersion(name string, version int) error
+	// Delete removes the secret and all its versions. Creating it again starts
+	// at version 1, so a cas from before the delete can match the new secret.
 	Delete(name string) error
 }
 
@@ -34,6 +36,7 @@ type ISecretsManager interface {
 	Update(name string, cas int, kind models.Kind, description string, value models.Value) (models.Metadata, error)
 	// Rollback adds a new version that copies the kind, description and value
 	// of an older one, if cas equals the current version.
+	// Destroying the older version afterwards does not destroy this copy.
 	Rollback(name string, cas int, version int) (models.Metadata, error)
 	DeleteVersion(name string, version int) error
 	UndeleteVersion(name string, version int) error
