@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-playground/assert/v2"
 	"github.com/joho/godotenv"
@@ -239,6 +240,43 @@ func envSettings() map[string]reflect.StructTag {
 	collect(reflect.TypeOf(Static{}))
 	collect(reflect.TypeOf(Dynamic{}))
 	return settings
+}
+
+func TestLoadReadsOpenBaoSettings(t *testing.T) {
+	t.Setenv("OPENBAO_ADDR", "https://openbao.example:8200")
+	t.Setenv("OPENBAO_ROLE_ID", "soarca")
+	t.Setenv("OPENBAO_SECRET_ID_FILE", "/run/secrets/openbao-secret-id")
+
+	config, err := Load()
+	assert.Equal(t, err, nil)
+	assert.Equal(t, config.Static.OpenBao.Enabled(), true)
+	assert.Equal(t, config.Static.OpenBao.Mount, "kv")
+	assert.Equal(t, config.Static.OpenBao.Prefix, "soarca")
+	assert.Equal(t, config.Static.OpenBao.Timeout, 10*time.Second)
+}
+
+func TestLoadChecksOpenBaoSettingsOnlyWhenEnabled(t *testing.T) {
+	t.Setenv("OPENBAO_PREFIX", "/wrong/")
+	_, err := Load()
+	assert.Equal(t, err, nil)
+
+	t.Setenv("OPENBAO_ADDR", "https://openbao.example:8200")
+	t.Setenv("OPENBAO_ROLE_ID", "soarca")
+	t.Setenv("OPENBAO_SECRET_ID_FILE", "/run/secrets/openbao-secret-id")
+	_, err = Load()
+	assert.NotEqual(t, err, nil)
+}
+
+func TestLoadRejectsIncompleteOpenBaoSettings(t *testing.T) {
+	t.Setenv("OPENBAO_ADDR", "https://openbao.example:8200")
+	_, err := Load()
+	assert.NotEqual(t, err, nil)
+
+	t.Setenv("OPENBAO_ROLE_ID", "soarca")
+	t.Setenv("OPENBAO_SECRET_ID_FILE", "/run/secrets/openbao-secret-id")
+	t.Setenv("OPENBAO_ADDR", "openbao:8200")
+	_, err = Load()
+	assert.NotEqual(t, err, nil)
 }
 
 // envExample returns every variable in .env.example, commented out or not,

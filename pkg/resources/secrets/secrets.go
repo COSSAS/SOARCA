@@ -7,6 +7,8 @@ import (
 // ISecretsRepository stores secrets. It owns the version counter and the
 // timestamps, so the check-and-set on Update is atomic with the write.
 type ISecretsRepository interface {
+	// Capabilities returns ErrUnavailable while the backend cannot be reached.
+	Capabilities() (models.Capabilities, error)
 	List() ([]models.Metadata, error)
 	Metadata(name string) (models.Metadata, error)
 	Versions(name string) ([]models.VersionInfo, error)
@@ -29,6 +31,7 @@ type ISecretsRepository interface {
 
 // ISecretsManager is what the API gets. It cannot return a value.
 type ISecretsManager interface {
+	Capabilities() (models.Capabilities, error)
 	List() ([]models.Metadata, error)
 	Metadata(name string) (models.Metadata, error)
 	Versions(name string) ([]models.VersionInfo, error)

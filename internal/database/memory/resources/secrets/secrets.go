@@ -33,6 +33,10 @@ func New(maxVersions int) *InMemorySecretsDatabase {
 	return &InMemorySecretsDatabase{secrets: make(map[string]*entry), maxVersions: maxVersions}
 }
 
+func (database *InMemorySecretsDatabase) Capabilities() (secrets.Capabilities, error) {
+	return secrets.Capabilities{Backend: "internal", Operations: slices.Clone(secrets.AllOperations)}, nil
+}
+
 func (database *InMemorySecretsDatabase) List() ([]secrets.Metadata, error) {
 	database.mutex.RLock()
 	defer database.mutex.RUnlock()
@@ -66,7 +70,7 @@ func (database *InMemorySecretsDatabase) Versions(name string) ([]secrets.Versio
 	}
 	infos := make([]secrets.VersionInfo, len(entry.versions))
 	for i, stored := range entry.versions {
-		infos[i] = stored.VersionInfo
+		infos[i] = visible(stored.VersionInfo)
 	}
 	return infos, nil
 }
@@ -198,9 +202,9 @@ func (entry *entry) newest() secrets.Secret {
 }
 
 func (entry *entry) metadata() secrets.Metadata {
-	newest := entry.newest()
+	newest := visible(entry.newest().VersionInfo)
 	return secrets.Metadata{
-		Name:          newest.Name,
+		Name:          entry.newest().Name,
 		Kind:          newest.Kind,
 		Description:   newest.Description,
 		Version:       newest.Version,
@@ -208,6 +212,16 @@ func (entry *entry) metadata() secrets.Metadata {
 		Created:       entry.created,
 		Modified:      entry.modified,
 	}
+}
+
+// visible hides the kind and description of a deleted or destroyed version,
+// as OpenBao does: it keeps them with the value.
+func visible(info secrets.VersionInfo) secrets.VersionInfo {
+	if info.Deleted || info.Destroyed {
+		info.Kind = ""
+		info.Description = ""
+	}
+	return info
 }
 
 // add stores secret as the newest version.

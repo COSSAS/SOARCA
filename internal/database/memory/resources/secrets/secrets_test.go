@@ -212,3 +212,52 @@ func TestConcurrentUpdates(t *testing.T) {
 	wins.Wait()
 	assert.Equal(t, won, 1)
 }
+
+// Kind and description are stored with the value, as on OpenBao, so they are
+// hidden while a version is deleted and gone once it is destroyed.
+func TestDeletedVersionHidesKindAndDescription(t *testing.T) {
+	database := New(0)
+	_, err := database.Create(newSecret("db", "v1"))
+	assert.Equal(t, err, nil)
+	second := newSecret("db", "v2")
+	second.Kind = secrets.Token
+	_, err = database.Update(1, second)
+	assert.Equal(t, err, nil)
+
+	assert.Equal(t, database.DeleteVersion("db", 2), nil)
+	meta, err := database.Metadata("db")
+	assert.Equal(t, err, nil)
+	assert.Equal(t, meta.Kind, secrets.Kind(""))
+	assert.Equal(t, meta.Description, "")
+	infos, err := database.Versions("db")
+	assert.Equal(t, err, nil)
+	assert.Equal(t, infos[0].Kind, secrets.Password)
+	assert.Equal(t, infos[1].Kind, secrets.Kind(""))
+
+	assert.Equal(t, database.UndeleteVersion("db", 2), nil)
+	meta, err = database.Metadata("db")
+	assert.Equal(t, err, nil)
+	assert.Equal(t, meta.Kind, secrets.Token)
+	assert.Equal(t, meta.Description, "about v2")
+
+	assert.Equal(t, database.DestroyVersion("db", 1), nil)
+	infos, err = database.Versions("db")
+	assert.Equal(t, err, nil)
+	assert.Equal(t, infos[0].Kind, secrets.Kind(""))
+	assert.Equal(t, infos[0].Description, "")
+}
+
+func TestCapabilitiesAllowEverything(t *testing.T) {
+	capabilities, err := New(0).Capabilities()
+	assert.Equal(t, err, nil)
+	assert.Equal(t, capabilities.Backend, "internal")
+	assert.Equal(t, capabilities.Production, false)
+	for _, operation := range secrets.AllOperations {
+		assert.Equal(t, capabilities.Supports(operation), true)
+	}
+
+	// The list is a copy.
+	capabilities.Operations[0] = "changed"
+	again, _ := New(0).Capabilities()
+	assert.Equal(t, again.Operations[0], secrets.OperationList)
+}
