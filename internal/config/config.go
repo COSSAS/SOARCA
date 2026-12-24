@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/caarlos0/env/v11"
 )
@@ -25,6 +26,7 @@ type Static struct {
 	Auth     Auth
 	SshKms   SshKms
 	Oauth2   Oauth2
+	OpenBao  OpenBao
 
 	// MAX_EXECUTIONS sizes the execution cache when it is created.
 	MaxExecutions int `env:"MAX_EXECUTIONS" envDefault:"10"`
@@ -173,6 +175,45 @@ type Oauth2 struct {
 	ClientsFile string `env:"OAUTH2_CLIENTS_FILE"`
 }
 
+// OpenBao configures the OpenBao secret backend. It is used when OPENBAO_ADDR
+// is set; otherwise secrets are kept in memory. The client also reads the
+// BAO_* variables, such as BAO_CACERT for a private CA.
+type OpenBao struct {
+	Address      string        `env:"OPENBAO_ADDR"`
+	Mount        string        `env:"OPENBAO_MOUNT" envDefault:"kv"`
+	Prefix       string        `env:"OPENBAO_PREFIX" envDefault:"soarca"`
+	RoleId       string        `env:"OPENBAO_ROLE_ID"`
+	SecretIdFile string        `env:"OPENBAO_SECRET_ID_FILE"`
+	Timeout      time.Duration `env:"OPENBAO_TIMEOUT" envDefault:"10s"`
+}
+
+func (openBao OpenBao) Enabled() bool {
+	return openBao.Address != ""
+}
+
+func (openBao OpenBao) validate() []error {
+	if !openBao.Enabled() {
+		return nil
+	}
+	var errs []error
+	address, err := url.Parse(openBao.Address)
+	if err != nil || (address.Scheme != "http" && address.Scheme != "https") || address.Host == "" {
+		errs = append(errs, fmt.Errorf("OPENBAO_ADDR %q is not an http(s) URL", openBao.Address))
+	}
+	if openBao.RoleId == "" || openBao.SecretIdFile == "" {
+		errs = append(errs, errors.New("OPENBAO_ADDR requires OPENBAO_ROLE_ID and OPENBAO_SECRET_ID_FILE"))
+	}
+	for _, setting := range []struct{ name, path string }{{"OPENBAO_MOUNT", openBao.Mount}, {"OPENBAO_PREFIX", openBao.Prefix}} {
+		if setting.path == "" || strings.HasPrefix(setting.path, "/") || strings.HasSuffix(setting.path, "/") {
+			errs = append(errs, fmt.Errorf("%s %q must be set and must not start or end with /", setting.name, setting.path))
+		}
+	}
+	if openBao.Timeout <= 0 {
+		errs = append(errs, errors.New("OPENBAO_TIMEOUT must be positive"))
+	}
+	return errs
+}
+
 // Dynamic is everything that may be changed while SOARCA runs. Secrets never
 // go here: this struct is what an API handler reads and writes.
 type Dynamic struct {
@@ -197,6 +238,7 @@ func (static Static) Validate() error {
 		errs = append(errs, errors.New("DATABASE=true requires MONGODB_URI, DB_USERNAME and DB_PASSWORD"))
 	}
 	errs = append(errs, static.Auth.validate()...)
+	errs = append(errs, static.OpenBao.validate()...)
 	if static.MaxExecutions < 1 {
 		errs = append(errs, errors.New("MAX_EXECUTIONS must be at least 1"))
 	}
